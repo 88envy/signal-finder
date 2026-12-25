@@ -99,6 +99,17 @@
   li.lost .meter i { background: var(--mist); }
   .tagRow { grid-column: 1 / -1; display: flex; gap: 1.2rem; }
 
+  #sweep { margin-top: 1rem; padding: .9rem; background: var(--slate); }
+  #rose { display: block; width: 13rem; height: 13rem; margin: 0 auto; }
+  #sweepText { margin-top: .6rem; }
+  #pins li { display: grid; grid-template-columns: 1fr auto; gap: .6rem; align-items: center; padding: .35rem 0; border-top: 1px solid var(--rule); font-size: .95rem; }
+  #pins li:first-child { border-top: 0; }
+  #night { position: fixed; inset: 0; z-index: 10; background: #000; color: #8f6c30; display: flex; flex-direction: column;
+           justify-content: center; padding: 2rem; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+  #nightWord { font: 600 clamp(3.4rem, 19vw, 5.2rem)/.92 var(--display); }
+  #nightTrend { font-size: 1.25rem; margin-top: .6rem; min-height: 1.9rem; }
+  #nightHint { position: absolute; left: 2rem; bottom: 2rem; font-size: .85rem; color: #5a4520; }
+
   .rules { margin: .7rem 0 0; padding-left: 1.2rem; list-style: disc; }
   .rules li { padding: .15rem 0; }
   .warn { color: var(--rust); font-weight: 600; }
@@ -111,7 +122,7 @@
     :root { --stone: #fff; --slate: #f1f1f1; --rule: #bbb; --fog: #111; --mist: #444; --candle: #9a5b00; --rust: #8a2a17; }
     body { padding: 0; }
     main { max-width: none; }
-    .reading, .trace, .facts, #peak, .actions, #message, #noteSection, #listSection, #logButtons, #advice, details, .zoom, #reportButtons { display: none !important; }
+    .reading, .trace, .facts, #peak, .actions, #message, #noteSection, #listSection, #logButtons, #advice, details, .zoom, #reportButtons, #sweep, #night, #pinTools { display: none !important; }
     #report { display: block !important; }
     #tiles img { filter: none; }
     section { break-inside: avoid; }
@@ -143,9 +154,19 @@
       <button id="voice" aria-pressed="false">Voice: off</button>
       <button id="gps" aria-pressed="false">Location: off</button>
     </div>
+    <div class="pair">
+      <button id="sweepStart" class="small">Find direction</button>
+      <button id="nightOn" class="small">Night screen</button>
+    </div>
   </div>
 
   <p id="message" hidden></p>
+
+  <div id="sweep" hidden>
+    <canvas id="rose" role="img" aria-label="Signal strength by the direction you face"></canvas>
+    <p id="sweepText" aria-live="polite"></p>
+    <button id="sweepStop" class="small gap">Stop</button>
+  </div>
 
   <section id="noteSection">
     <h2>Where are you right now?</h2>
@@ -167,10 +188,21 @@
         <button id="zoomIn" aria-label="Zoom in">+</button>
         <button id="zoomOut" aria-label="Zoom out">&minus;</button>
         <button id="zoomFit">Fit</button>
+        <button id="zoomMe">Me</button>
       </div>
     </div>
     <p id="estimate" class="hint"></p>
+    <p id="nearPin" class="hint"></p>
     <p id="credit" class="hint" hidden>Map &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors</p>
+    <div id="pinTools">
+      <p class="hint gap">Pin a last known spot to see how far away it is and which way.</p>
+      <div class="noteRow">
+        <input id="pinText" type="text" placeholder="Coordinates or map link" autocomplete="off" enterkeyhint="done">
+        <button id="addPin">Add pin</button>
+      </div>
+      <button id="pinHere" class="plain">Pin where I am now</button>
+      <ul id="pins"></ul>
+    </div>
   </section>
 
   <section id="listSection">
@@ -225,6 +257,12 @@
   </details>
 </main>
 
+<div id="night" hidden>
+  <p id="nightWord"></p>
+  <p id="nightTrend"></p>
+  <p id="nightHint">Double tap to leave</p>
+</div>
+
 <script>
 (() => {
   'use strict';
@@ -242,6 +280,11 @@
   const FLOOR = -100, CEILING = -40;
   const STORE = 'signal-finder-log-v1';
   const TAGS = 'signal-finder-tags-v1';
+  const PINS = 'signal-finder-pins-v1';
+  const VERSION = '3';
+  const TRACK_STEP = 8;       // metres between points of the searched-ground trail
+  const SECTORS = 12;         // the direction finder splits the circle into 30-degree slices
+  const IMPERIAL = /-US$/i.test(navigator.language || '');
   const MAX_ROWS = 20000;
   const TILE_URL = 'https://tile.openstreetmap.org/';
 
@@ -266,7 +309,10 @@
     wake: null,
     log: [], signals: 0, notes: 0, located: 0, markers: 0, dirty: false, realLog: null,
     clearArmed: 0, openArmed: 0,
-    zoom: 0, mapKey: '', tileImgs: new Map(),
+    zoom: 0, mapKey: '', mapCentre: 'fit', tileImgs: new Map(),
+    pins: [], trackLast: null,
+    compass: false, heading: null, headingAt: 0, sweep: null, sweepResult: '',
+    nightTap: 0,
   };
 
   // ---------------- pure helpers ----------------
@@ -334,6 +380,57 @@
     const x = (b.lon - a.lon) * Math.PI / 180 * Math.cos((a.lat + b.lat) * Math.PI / 360);
     const y = (b.lat - a.lat) * Math.PI / 180;
     return Math.sqrt(x * x + y * y) * 6371000;
+  }
+
+  function bearingBetween(a, b) {
+    const rad = Math.PI / 180;
+    const y = Math.sin((b.lon - a.lon) * rad) * Math.cos(b.lat * rad);
+    const x = Math.cos(a.lat * rad) * Math.sin(b.lat * rad) - Math.sin(a.lat * rad) * Math.cos(b.lat * rad) * Math.cos((b.lon - a.lon) * rad);
+    return (Math.atan2(y, x) / rad + 360) % 360;
+  }
+
+  function compassPoint(deg) {
+    return ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'][Math.round(deg / 45) % 8];
+  }
+
+  // The place a given distance away in a given compass direction.
+  function offset(place, meters, deg) {
+    const rad = deg * Math.PI / 180;
+    return { lat: place.lat + meters * Math.cos(rad) / 111320, lon: place.lon + meters * Math.sin(rad) / (111320 * Math.cos(place.lat * Math.PI / 180)) };
+  }
+
+  function distanceText(meters) {
+    if (IMPERIAL) {
+      const feet = meters * 3.28084;
+      return feet < 1000 ? Math.round(feet / 5) * 5 + ' ft' : (feet / 5280).toFixed(feet < 52800 ? 1 : 0) + ' mi';
+    }
+    return meters < 1000 ? Math.round(meters) + ' m' : (meters / 1000).toFixed(1) + ' km';
+  }
+
+  // Coordinates from typed text or a pasted map link, e.g. "40.1234, -100.5678".
+  function parsePlace(text) {
+    const m = /(-?\d{1,2}\.\d{3,})\s*(?:,|%2C|\s)\s*(-?\d{1,3}\.\d{3,})/i.exec(String(text || ''));
+    if (!m) return null;
+    const lat = Number(m[1]), lon = Number(m[2]);
+    if (!(Math.abs(lat) <= 90 && Math.abs(lon) <= 180)) return null;
+    return { lat: +lat.toFixed(6), lon: +lon.toFixed(6) };
+  }
+
+  // Which way the signal is strongest, from readings sorted by the direction faced.
+  // sectors: one list of dBm readings per slice of the circle. Returns null if too little was covered.
+  function sweepResult(sectors) {
+    const means = sectors.map((list) => (list.length ? list.reduce((a, b) => a + b, 0) / list.length : null));
+    const covered = means.filter((m) => m != null);
+    if (covered.length < Math.ceil(sectors.length / 2)) return null;
+    const low = Math.min(...covered), high = Math.max(...covered);
+    let x = 0, y = 0;
+    means.forEach((m, i) => {
+      if (m == null) return;
+      const angle = i * (360 / sectors.length) * Math.PI / 180;
+      x += (m - low) * Math.sin(angle); y += (m - low) * Math.cos(angle);
+    });
+    const bearing = (Math.atan2(x, y) * 180 / Math.PI + 360) % 360;
+    return { bearing: Math.round(bearing), contrast: Math.round(high - low), covered: covered.length, means };
   }
 
   function median(values) {
@@ -463,6 +560,9 @@
       while (dev.history.length && t - dev.history[0].t > TREND_WINDOW * 2) dev.history.shift();
       dev.trace.push({ t, s: dev.smooth });
       while (dev.trace.length && t - dev.trace[0].t > CHART_SECONDS + 5) dev.trace.shift();
+      if (state.sweep && state.sweep.id === id && state.heading != null && nowS() - state.headingAt < 2) {
+        state.sweep.sectors[Math.floor(((state.heading + 180 / SECTORS) % 360) / (360 / SECTORS))].push(value);
+      }
     }
     // A new strongest reading is always logged, so the log never understates the peak.
     if (newPeak || t - dev.lastLogged >= LOG_EVERY) { dev.lastLogged = t; addRow('signal', dev, '', t); }
@@ -503,6 +603,45 @@
     saveTags();
     render();
   }
+  function savePins() { try { localStorage.setItem(PINS, JSON.stringify(state.pins)); } catch (e) { /* storage can be unavailable */ } }
+  function loadPins() {
+    try { const pins = JSON.parse(localStorage.getItem(PINS) || '[]'); if (Array.isArray(pins)) state.pins = pins.filter((q) => q && Number.isFinite(q.lat) && Number.isFinite(q.lon)); } catch (e) { state.pins = []; }
+  }
+  function addPin(place, label) {
+    state.pins.push({ lat: place.lat, lon: place.lon, label: label || 'Pin ' + (state.pins.length + 1) });
+    savePins();
+    renderMap(true);
+  }
+
+  // The searched-ground trail: a point every few metres while listening with Location on.
+  function maybeTrack() {
+    if (state.mode === 'idle') return;
+    const fix = freshFix();
+    if (!fix || fix.acc > 50) return;
+    if (state.trackLast && metersBetween(state.trackLast, fix) < TRACK_STEP) return;
+    state.trackLast = { lat: fix.lat, lon: fix.lon };
+    addRow('track', null, '');
+  }
+  function trackPoints() {
+    const out = [];
+    for (const r of state.log) if (r.e === 'track' && r.la !== '') out.push({ lat: Number(r.la), lon: Number(r.lo), t: r.t });
+    return out;
+  }
+  function trackLength(points) {
+    let meters = 0;
+    for (let i = 1; i < points.length; i++) if (points[i].t - points[i - 1].t < 120000) meters += metersBetween(points[i - 1], points[i]);
+    return meters;
+  }
+  function bearingRows() {
+    const out = [];
+    for (const r of state.log) {
+      if (r.e !== 'bearing' || r.la === '') continue;
+      const m = /bearing (\d+) contrast (\d+)/.exec(r.x);
+      if (m) out.push({ lat: Number(r.la), lon: Number(r.lo), deg: Number(m[1]), contrast: Number(m[2]), t: r.t });
+    }
+    return out;
+  }
+
   function ignoredCount() { return Object.values(state.tags).filter((v) => v === 'ignore').length; }
 
   // ---------------- log ----------------
@@ -590,13 +729,18 @@
     const strongest = rows.reduce((a, b) => ((b.r === '' ? -999 : b.r) > (a.r === '' ? -999 : a.r) ? b : a));
     if (strongest.r !== '') {
       lines.push('Strongest reading: ' + strongest.r + ' dBm at ' + stamp(strongest.t) +
-        (strongest.la !== '' ? ', at ' + strongest.la + ', ' + strongest.lo + ' (GPS within ' + strongest.ac + ' m)' : ', no GPS position'));
+        (strongest.la !== '' ? ', at ' + strongest.la + ', ' + strongest.lo + ' (GPS within ' + distanceText(Number(strongest.ac)) + ')' : ', no GPS position'));
     }
     const est = estimate(located(state.log, id));
     if (est && est.walked >= 25) {
-      lines.push('Estimated strongest area: ' + est.lat + ', ' + est.lon + ', within about ' + est.radius + ' m');
+      lines.push('Estimated strongest area: ' + est.lat + ', ' + est.lon + ', within about ' + distanceText(est.radius));
       lines.push('  ' + mapLink(est));
-      lines.push('  Based on the ' + est.used + ' strongest of ' + est.total + ' positioned readings over about ' + est.walked + ' m of ground.');
+      lines.push('  Based on the ' + est.used + ' strongest of ' + est.total + ' positioned readings over about ' + distanceText(est.walked) + ' of ground.');
+    }
+    const walked = trackLength(trackPoints());
+    if (walked >= 20) lines.push('Ground covered while listening: about ' + distanceText(walked));
+    for (const b of bearingRows()) {
+      lines.push('Direction check at ' + stamp(b.t) + ', standing at ' + b.lat + ', ' + b.lon + ': strongest toward ' + compassPoint(b.deg) + ' (' + b.deg + ' degrees), ' + b.contrast + ' dB stronger than the weakest side');
     }
     const ids = Array.from(new Set(rows.map((r) => r.p).filter(Boolean)));
     if (ids.length) {
@@ -695,6 +839,7 @@
       state.startedAt = nowS();
       state.lastAdvert = nowS();
       state.stalled = false;
+      state.trackLast = null;
       addRow('start', null, 'listening: ' + mode);
       requestWake();
       if (mode === 'pick-presence') {
@@ -742,6 +887,7 @@
     } else if (state.mode !== 'idle') addRow('stop', null, '');
     state.mode = 'idle';
     state.stalled = false;
+    endSweep('');
     releaseWake();
     saveLog();
     render();
@@ -768,6 +914,7 @@
     stopListening();
     state.devices.clear(); state.others.clear(); state.locked = null;
     state.realLog = state.log; state.log = []; recount();
+    state.trackLast = null;
     state.mode = 'demo'; state.startedAt = nowS();
     const started = nowS();
     const tileId = '0000feed' + BASE_TAIL;
@@ -899,6 +1046,130 @@
     paintToggle('gps', 'Location', state.gps);
   }
 
+  // ---------------- compass and the direction finder ----------------
+
+  function onOrient(event) {
+    let heading = null;
+    if (typeof event.webkitCompassHeading === 'number' && event.webkitCompassHeading >= 0) heading = event.webkitCompassHeading;
+    else if (event.absolute === true && typeof event.alpha === 'number') heading = (360 - event.alpha) % 360;
+    if (heading != null && Number.isFinite(heading)) { state.heading = heading; state.headingAt = nowS(); }
+  }
+
+  async function enableCompass() {
+    if (state.compass) return true;
+    try {
+      const Kind = window.DeviceOrientationEvent;
+      if (!Kind) return false;
+      if (typeof Kind.requestPermission === 'function' && (await Kind.requestPermission()) !== 'granted') return false;
+      window.addEventListener('deviceorientationabsolute', onOrient, true);
+      window.addEventListener('deviceorientation', onOrient, true);
+      state.compass = true;
+      return true;
+    } catch (e) { noteError('compass', e); return false; }
+  }
+
+  const NO_COMPASS = 'This browser is not sharing the compass. Turn slowly in a full circle instead and listen: the beeps are fastest when you face the Tile. Save a note with the direction you were facing.';
+
+  async function startSweep() {
+    const t = nowS(), dev = target(t);
+    if (!dev || !heard(dev, t) || dev.smooth == null) {
+      showMessage('Find direction needs a Tile signal first. Start listening and get one on screen.', true);
+      return;
+    }
+    if (!(await enableCompass())) { showMessage(NO_COMPASS, true); return; }
+    state.sweep = { id: dev.id, started: nowS(), sectors: Array.from({ length: SECTORS }, () => []) };
+    state.sweepResult = '';
+    $('sweep').hidden = false;
+    $('sweepStop').hidden = false;
+    speak('Turn slowly in a full circle');
+    render();
+  }
+
+  function endSweep(text) {
+    state.sweep = null;
+    state.sweepResult = text;
+    $('sweepStop').hidden = true;
+    if (!text) $('sweep').hidden = true;
+  }
+
+  function finishSweep() {
+    const sweep = state.sweep;
+    if (!sweep) return;
+    const result = sweepResult(sweep.sectors);
+    drawRose(sweep.sectors, result);
+    if (!result) { endSweep('Not enough of the circle was covered. Try again and turn all the way round, slowly.'); return; }
+    if (result.contrast < 5) {
+      endSweep('No clear direction from here: every side was about the same strength. Move 30 steps and try again.');
+      speak('No clear direction');
+      return;
+    }
+    const dev = state.devices.get(sweep.id) || null;
+    addRow('bearing', dev, 'bearing ' + result.bearing + ' contrast ' + result.contrast);
+    saveLog();
+    endSweep('Strongest toward the ' + compassPoint(result.bearing) + ' (' + result.bearing + ' degrees), ' + result.contrast +
+      ' dB stronger than the weakest side. Face that way and check that the beeps speed up. Repeat from two or three spots: the lines on the map cross near the Tile.');
+    speak('Strongest toward the ' + compassPoint(result.bearing));
+    renderMap(true);
+  }
+
+  function stepSweep(t) {
+    const sweep = state.sweep;
+    if (!sweep) { if (state.sweepResult) $('sweepText').textContent = state.sweepResult; return; }
+    const elapsed = t - sweep.started;
+    const covered = sweep.sectors.filter((list) => list.length).length;
+    if (state.heading == null && elapsed > 6) { endSweep(NO_COMPASS); $('sweepText').textContent = NO_COMPASS; return; }
+    if ((covered >= SECTORS - 1 && elapsed > 8) || elapsed > 45) { finishSweep(); $('sweepText').textContent = state.sweepResult; return; }
+    $('sweepText').textContent = 'Hold the phone upright against your chest, screen facing you, and turn slowly in a full circle. ' +
+      covered + ' of ' + SECTORS + ' directions covered.';
+    drawRose(sweep.sectors, null);
+  }
+
+  function drawRose(sectors, result) {
+    const canvas = $('rose');
+    const ratio = window.devicePixelRatio || 1;
+    const size = canvas.clientWidth;
+    if (!size) return;
+    canvas.width = canvas.height = Math.round(size * ratio);
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ctx.clearRect(0, 0, size, size);
+    const css = getComputedStyle(document.documentElement);
+    const rule = css.getPropertyValue('--rule').trim(), fog = css.getPropertyValue('--fog').trim(), candle = css.getPropertyValue('--candle').trim();
+    const c = size / 2, outer = c - 16;
+    ctx.strokeStyle = rule; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(c, c, outer, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = fog; ctx.font = '12px ' + css.getPropertyValue('--body'); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('N', c, 8);
+    const means = sectors.map((list) => (list.length ? list.reduce((a, b) => a + b, 0) / list.length : null));
+    const known = means.filter((m) => m != null);
+    if (known.length) {
+      const low = Math.min(...known) - 3, span = Math.max(6, Math.max(...known) - low);
+      const half = Math.PI / SECTORS;
+      means.forEach((m, i) => {
+        if (m == null) return;
+        const mid = i * 2 * half - Math.PI / 2;
+        ctx.fillStyle = candle; ctx.globalAlpha = 0.35 + 0.65 * (m - low) / span;
+        ctx.beginPath(); ctx.moveTo(c, c); ctx.arc(c, c, outer * (0.15 + 0.85 * (m - low) / span), mid - half + 0.03, mid + half - 0.03); ctx.closePath(); ctx.fill();
+      });
+      ctx.globalAlpha = 1;
+    }
+    const pointer = (deg, colour, width) => {
+      const a = deg * Math.PI / 180 - Math.PI / 2;
+      ctx.strokeStyle = colour; ctx.lineWidth = width;
+      ctx.beginPath(); ctx.moveTo(c, c); ctx.lineTo(c + outer * Math.cos(a), c + outer * Math.sin(a)); ctx.stroke();
+    };
+    if (result && result.contrast >= 5) pointer(result.bearing, candle, 3);
+    else if (state.heading != null) pointer(state.heading, fog, 1.5);
+  }
+
+  // ---------------- night screen ----------------
+
+  function nightOn() { $('night').hidden = false; requestWake(); render(); }
+  function nightTap() {
+    if (Date.now() - state.nightTap < 450) { $('night').hidden = true; state.nightTap = 0; }
+    else state.nightTap = Date.now();
+  }
+
   async function requestWake() {
     try { if (navigator.wakeLock && !state.wake) state.wake = await navigator.wakeLock.request('screen'); } catch (e) { /* not supported */ }
   }
@@ -926,6 +1197,7 @@
     const t = nowS();
     const listening = state.mode !== 'idle';
     checkStall(t);
+    maybeTrack();
     $('start').textContent = listening ? 'Stop listening' : 'Start listening';
     $('status').textContent = MODE_TEXT[state.mode] + (listening && state.mode !== 'pick' ? ', ' + state.others.size + ' others heard' : '');
     $('status').classList.toggle('live', listening);
@@ -972,6 +1244,8 @@
     }
     word.classList.toggle('quiet', quiet);
     trendBox.className = trendClass;
+    if (!$('night').hidden) { $('nightWord').textContent = word.textContent; $('nightTrend').textContent = dev && heard(dev, t) ? trendBox.textContent : ''; }
+    stepSweep(t);
 
     drawChart(dev, t);
     renderList(t);
@@ -984,6 +1258,7 @@
 
     const bt = navigator.bluetooth;
     $('diag').textContent = [
+      'Version ' + VERSION,
       'Bluetooth in this browser: ' + (bt ? 'yes' : 'no'),
       'Scan everything (requestLEScan): ' + (bt && typeof bt.requestLEScan === 'function' ? 'yes' : 'no'),
       'Listen to everything (watchAdvertisements): ' + (bt && typeof bt.watchAdvertisements === 'function' ? 'yes' : 'no'),
@@ -991,7 +1266,7 @@
       'Mode: ' + state.mode + ', signals received: ' + state.adverts,
       'Tiles: ' + state.devices.size + ' listed, ' + ignoredCount() + ' ignored. Other devices: ' + state.others.size,
       'Location: ' + (state.fix ? state.fix.lat + ', ' + state.fix.lon + ' (within ' + state.fix.acc + ' m)' : state.gps ? 'waiting for a fix' : 'off'),
-      'Voice: ' + (window.speechSynthesis ? 'available' : 'not available'),
+      'Voice: ' + (window.speechSynthesis ? 'available' : 'not available') + '. Compass: ' + (state.heading != null ? Math.round(state.heading) + ' degrees' : state.compass ? 'allowed, no reading yet' : 'not switched on'),
       state.errors.length ? 'Problems:\n  ' + state.errors.join('\n  ') : 'Problems: none',
       navigator.userAgent,
     ].join('\n');
@@ -1092,42 +1367,72 @@
 
   // ---------------- map ----------------
 
+  function renderPins(me) {
+    const ul = $('pins');
+    ul.textContent = '';
+    let nearest = null;
+    state.pins.forEach((pin, index) => {
+      const li = document.createElement('li');
+      const label = document.createElement('span');
+      const away = me ? metersBetween(me, pin) : null;
+      label.textContent = pin.label + (me ? ': ' + distanceText(away) + ' to the ' + compassPoint(bearingBetween(me, pin)) : ': ' + pin.lat + ', ' + pin.lon);
+      li.append(label, plainButton('Remove', () => { state.pins.splice(index, 1); savePins(); renderMap(true); }));
+      ul.append(li);
+      if (me && (!nearest || away < nearest.away)) nearest = { away, pin };
+    });
+    $('nearPin').textContent = nearest ? 'Nearest pin, ' + nearest.pin.label + ': ' + distanceText(nearest.away) + ' to the ' + compassPoint(bearingBetween(me, nearest.pin)) + '.' : '';
+  }
+
   function renderMap(force) {
     const id = subjectId();
     const points = id ? located(state.log, id) : [];
+    const track = trackPoints();
+    const bearings = bearingRows();
+    const pins = state.pins;
+    const fix = freshFix();
+    const me = fix || (track.length ? track[track.length - 1] : null);
     const box = $('map');
-    if (!points.length) {
-      box.hidden = true; $('credit').hidden = true; $('estimate').textContent = '';
-      $('mapHint').textContent = state.gps && state.mode !== 'idle' ? 'Location is on. The map appears with the first positioned reading of a Tile.'
-        : 'Turn on Location, then walk. Each reading is drawn where you stood, brighter where the signal was stronger.';
+    if (!points.length && !track.length && !pins.length) {
+      box.hidden = true; $('credit').hidden = true; $('estimate').textContent = ''; $('nearPin').textContent = ''; $('pins').textContent = '';
+      $('mapHint').textContent = state.gps && state.mode !== 'idle' ? 'Location is on. The map appears as soon as the phone has a position.'
+        : 'Turn on Location, then walk. The map draws the ground you covered and each Tile reading where you stood.';
       state.mapKey = '';
       return;
     }
     box.hidden = false;
     const w = box.clientWidth, h = box.clientHeight;
     if (!w || !h) return;
-    const key = [id, points.length, state.zoom, w, h, state.fix ? state.fix.lat + ',' + state.fix.lon : ''].join('|');
+    const key = [id, points.length, track.length, bearings.length, JSON.stringify(pins), state.zoom, state.mapCentre, w, h, fix ? fix.lat + ',' + fix.lon : ''].join('|');
     if (!force && key === state.mapKey) return;
     state.mapKey = key;
-    $('mapHint').textContent = 'Each dot is a reading where you stood. Brighter and larger means a stronger signal.';
+    renderPins(me);
+    const walked = trackLength(track);
+    $('mapHint').textContent = (track.length ? 'Pale line: ground you covered while listening (' + distanceText(walked) + '). ' : '') +
+      (points.length ? 'Dots: Tile readings, brighter and larger where stronger.' : 'No Tile reading with a position yet.');
     $('credit').hidden = false;
 
     const raw = estimate(points);
     const est = raw && raw.walked >= 25 ? raw : null;
-    const all = points.concat(est ? [est] : []);
-    const lats = all.map((p) => p.lat), lons = all.map((p) => p.lon);
-    const south = Math.min(...lats), north = Math.max(...lats), west = Math.min(...lons), east = Math.max(...lons);
-    let z = 19;
-    for (; z > 2; z--) {
-      const a = project(north, west, z), b = project(south, east, z);
-      if (b.x - a.x <= w - 70 && b.y - a.y <= h - 70) break;
+    const all = points.concat(track, pins, est ? [est] : [], fix ? [fix] : []);
+    let z, middle;
+    if (state.mapCentre === 'me' && me) {
+      z = Math.min(19, Math.max(2, 17 + state.zoom));
+      middle = me;
+    } else {
+      const lats = all.map((q) => q.lat), lons = all.map((q) => q.lon);
+      const south = Math.min(...lats), north = Math.max(...lats), west = Math.min(...lons), east = Math.max(...lons);
+      for (z = 19; z > 2; z--) {
+        const a = project(north, west, z), b = project(south, east, z);
+        if (b.x - a.x <= w - 70 && b.y - a.y <= h - 70) break;
+      }
+      z = Math.min(19, Math.max(2, z + state.zoom));
+      middle = { lat: (south + north) / 2, lon: (west + east) / 2 };
     }
-    z = Math.min(19, Math.max(2, z + state.zoom));
-    const centre = project((south + north) / 2, (west + east) / 2, z);
+    const centre = project(middle.lat, middle.lon, z);
     const left = centre.x - w / 2, top = centre.y - h / 2;
-    const px = (p) => { const q = project(p.lat, p.lon, z); return { x: q.x - left, y: q.y - top }; };
+    const px = (q) => { const r = project(q.lat, q.lon, z); return { x: r.x - left, y: r.y - top }; };
 
-    // Street map tiles. If they cannot load (no signal), the trail is still drawn.
+    // Street map tiles. If they cannot load (no signal), everything else is still drawn.
     const wanted = new Set(), n = Math.pow(2, z);
     for (let tx = Math.floor(left / 256); tx <= Math.floor((left + w) / 256); tx++) {
       for (let ty = Math.floor(top / 256); ty <= Math.floor((top + h) / 256); ty++) {
@@ -1157,58 +1462,81 @@
     ctx.clearRect(0, 0, w, h);
     const css = getComputedStyle(document.documentElement);
     const fog = css.getPropertyValue('--fog').trim(), candle = css.getPropertyValue('--candle').trim(), stone = css.getPropertyValue('--stone').trim();
+    ctx.font = '11px ' + css.getPropertyValue('--body'); ctx.textBaseline = 'bottom';
 
-    ctx.strokeStyle = fog; ctx.globalAlpha = 0.35; ctx.lineWidth = 1.5; ctx.lineJoin = 'round';
+    // Ground covered.
+    ctx.strokeStyle = fog; ctx.globalAlpha = 0.45; ctx.lineWidth = 3; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
     ctx.beginPath();
-    points.forEach((p, i) => { const q = px(p); if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y); });
+    track.forEach((q, i) => {
+      const r = px(q);
+      if (i && q.t - track[i - 1].t < 120000) ctx.lineTo(r.x, r.y); else ctx.moveTo(r.x, r.y);
+    });
     ctx.stroke();
 
-    const byStrength = points.slice().sort((a, b) => a.v - b.v);
-    for (const p of byStrength) {
-      const f = fraction(p.v), q = px(p);
+    // Tile readings.
+    for (const q of points.slice().sort((a, b) => a.v - b.v)) {
+      const f = fraction(q.v), r = px(q);
       ctx.globalAlpha = 0.18 + 0.82 * f;
       ctx.fillStyle = candle;
-      ctx.beginPath(); ctx.arc(q.x, q.y, 3 + 7 * f, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(r.x, r.y, 3 + 7 * f, 0, Math.PI * 2); ctx.fill();
     }
     ctx.globalAlpha = 1;
 
-    const metersPerPixel = 156543.03392 * Math.cos((south + north) / 2 * Math.PI / 180) / Math.pow(2, z);
+    const metersPerPixel = 156543.03392 * Math.cos(middle.lat * Math.PI / 180) / Math.pow(2, z);
     if (est) {
-      const q = px(est);
+      const r = px(est);
       ctx.strokeStyle = candle; ctx.lineWidth = 2; ctx.setLineDash([6, 5]);
-      ctx.beginPath(); ctx.arc(q.x, q.y, Math.max(8, est.radius / metersPerPixel), 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(r.x, r.y, Math.max(8, est.radius / metersPerPixel), 0, Math.PI * 2); ctx.stroke();
       ctx.setLineDash([]);
-      ctx.beginPath(); ctx.moveTo(q.x - 6, q.y); ctx.lineTo(q.x + 6, q.y); ctx.moveTo(q.x, q.y - 6); ctx.lineTo(q.x, q.y + 6); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(r.x - 6, r.y); ctx.lineTo(r.x + 6, r.y); ctx.moveTo(r.x, r.y - 6); ctx.lineTo(r.x, r.y + 6); ctx.stroke();
     }
+    // Direction checks: a line from where you stood toward the strongest side.
+    ctx.strokeStyle = candle; ctx.lineWidth = 2;
+    for (const b of bearings) {
+      const from = px(b), to = px(offset(b, 250, b.deg));
+      ctx.beginPath(); ctx.moveTo(from.x, from.y); ctx.lineTo(to.x, to.y); ctx.stroke();
+      ctx.beginPath(); ctx.arc(from.x, from.y, 3.5, 0, Math.PI * 2); ctx.fillStyle = candle; ctx.fill();
+    }
+    // Notes.
     ctx.fillStyle = fog;
     for (const r of state.log) {
       if (r.e !== 'note' || r.la === '') continue;
       const q = px({ lat: Number(r.la), lon: Number(r.lo) });
       ctx.fillRect(q.x - 3.5, q.y - 3.5, 7, 7);
     }
-    const fix = freshFix();
+    // Pins.
+    for (const pin of pins) {
+      const q = px(pin);
+      ctx.strokeStyle = fog; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(q.x, q.y - 8); ctx.lineTo(q.x + 8, q.y); ctx.lineTo(q.x, q.y + 8); ctx.lineTo(q.x - 8, q.y); ctx.closePath(); ctx.stroke();
+      ctx.fillStyle = stone; ctx.globalAlpha = 0.75; ctx.fillRect(q.x + 11, q.y - 9, ctx.measureText(pin.label).width + 8, 18); ctx.globalAlpha = 1;
+      ctx.fillStyle = fog; ctx.fillText(pin.label, q.x + 15, q.y + 6);
+    }
+    // You.
     if (fix) {
       const q = px(fix);
       ctx.strokeStyle = fog; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(q.x, q.y, 7, 0, Math.PI * 2); ctx.stroke();
     }
     // Scale bar.
-    const nice = [5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000].find((m) => m / metersPerPixel >= 50) || 5000;
-    const bar = nice / metersPerPixel;
+    const unit = IMPERIAL ? 0.3048 : 1;
+    const steps = IMPERIAL ? [20, 50, 100, 200, 500, 1000, 2640, 5280, 10560, 26400, 52800] : [5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000];
+    const nice = steps.find((v) => v * unit / metersPerPixel >= 50) || steps[steps.length - 1];
+    const bar = nice * unit / metersPerPixel;
     ctx.fillStyle = stone; ctx.globalAlpha = 0.8; ctx.fillRect(8, h - 30, bar + 16, 22); ctx.globalAlpha = 1;
     ctx.strokeStyle = fog; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(16, h - 14); ctx.lineTo(16 + bar, h - 14); ctx.stroke();
-    ctx.fillStyle = fog; ctx.font = '11px ' + css.getPropertyValue('--body'); ctx.textBaseline = 'bottom';
-    ctx.fillText(nice >= 1000 ? nice / 1000 + ' km' : nice + ' m', 16, h - 16);
+    ctx.fillStyle = fog;
+    ctx.fillText(distanceText(nice * unit), 16, h - 16);
 
     const box2 = $('estimate');
     box2.textContent = '';
     if (est) {
-      box2.append('Strongest area (dashed circle): within about ' + est.radius + ' m of ' + est.lat + ', ' + est.lon + '. ');
+      box2.append('Strongest area (dashed circle): within about ' + distanceText(est.radius) + ' of ' + est.lat + ', ' + est.lon + '. ');
       const link = document.createElement('a');
       link.href = mapLink(est); link.target = '_blank'; link.rel = 'noopener'; link.textContent = 'Open in Maps';
       box2.append(link, '. This is an estimate of an area, not an address.');
-    } else {
+    } else if (points.length) {
       box2.textContent = 'Keep walking, ideally around the whole block. The strongest area is estimated once readings cover more ground.';
     }
   }
@@ -1322,13 +1650,31 @@
   $('demo').addEventListener('click', startDemo);
   $('zoomIn').addEventListener('click', () => { state.zoom = Math.min(state.zoom + 1, 6); renderMap(true); });
   $('zoomOut').addEventListener('click', () => { state.zoom = Math.max(state.zoom - 1, -8); renderMap(true); });
-  $('zoomFit').addEventListener('click', () => { state.zoom = 0; renderMap(true); });
+  $('zoomFit').addEventListener('click', () => { state.zoom = 0; state.mapCentre = 'fit'; renderMap(true); });
+  $('zoomMe').addEventListener('click', () => { state.zoom = 0; state.mapCentre = 'me'; renderMap(true); });
+  $('sweepStart').addEventListener('click', startSweep);
+  $('sweepStop').addEventListener('click', () => { if (state.sweep) finishSweep(); render(); });
+  $('nightOn').addEventListener('click', nightOn);
+  $('night').addEventListener('click', nightTap);
+  $('addPin').addEventListener('click', () => {
+    const place = parsePlace($('pinText').value);
+    if (!place) { showMessage('That does not look like coordinates. Paste something like 40.1234, -100.5678 or a map link that contains them.', true); return; }
+    addPin(place, '');
+    $('pinText').value = '';
+  });
+  $('pinText').addEventListener('keydown', (event) => { if (event.key === 'Enter') $('addPin').click(); });
+  $('pinHere').addEventListener('click', () => {
+    const fix = freshFix();
+    if (!fix) { showMessage('Turn on Location first, and wait a few seconds for a position.', true); return; }
+    addPin(fix, '');
+  });
   window.addEventListener('beforeprint', () => { $('summary').textContent = summaryText(); renderMap(true); });
   window.addEventListener('resize', () => renderMap(true));
   document.addEventListener('visibilitychange', () => { if (!document.hidden && state.mode !== 'idle') requestWake(); if (document.hidden) saveLog(); });
   window.addEventListener('pagehide', saveLog);
 
   loadTags();
+  loadPins();
   loadLog();
   render();
   setInterval(render, 500);
@@ -1337,7 +1683,8 @@
 
   // Exposed for the checks in test_web.mjs.
   window.signalFinder = { state, shortUuid, classify, zoneWord, steadyZone, ingest, trend, heard, target, csv, parseCsv,
-                          estimate, located, project, metersBetween, summaryText, render, renderMap, setTag };
+                          estimate, located, project, metersBetween, summaryText, render, renderMap, setTag,
+                          parsePlace, sweepResult, bearingBetween, compassPoint, offset, distanceText, trackPoints, trackLength };
 })();
 </script>
 </body>
