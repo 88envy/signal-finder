@@ -31,7 +31,9 @@
   main { max-width: 30rem; margin: 0 auto; }
   h1, h2, p { margin: 0; }
   button, input { font: inherit; color: inherit; }
+  a { color: var(--fog); }
   :focus-visible { outline: 2px solid var(--candle); outline-offset: 3px; }
+  [hidden] { display: none !important; }
 
   .top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .15rem 1rem; }
   .top h1 { font: 500 1rem/1.2 var(--body); color: var(--mist); white-space: nowrap; }
@@ -42,55 +44,78 @@
   #word {
     font: 600 clamp(3.4rem, 19vw, 5.2rem)/.92 var(--display);
     letter-spacing: -.01em;
-    color: var(--fog);
   }
   #word.quiet { color: var(--mist); }
   #trend { font-size: 1.25rem; margin-top: .5rem; min-height: 1.9rem; }
   #trend.closer { color: var(--candle); }
 
   .trace { margin-top: .9rem; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
-  canvas { display: block; width: 100%; height: 9.5rem; }
+  #chart { display: block; width: 100%; height: 9.5rem; }
   .facts { display: flex; justify-content: space-between; gap: 1rem; margin-top: .6rem;
            font-size: .95rem; color: var(--mist); font-variant-numeric: tabular-nums; }
   #peak { margin-top: .25rem; font-size: .95rem; color: var(--mist); font-variant-numeric: tabular-nums; }
-  #peak a { color: var(--fog); }
 
   .actions { margin-top: 1.4rem; display: grid; gap: .6rem; }
   .pair { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
+  .trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; }
+  .trio button { padding: .5rem .3rem; font-size: .9rem; }
   button {
     min-height: 3rem; padding: .6rem 1rem; border-radius: 6px;
     border: 1px solid var(--rule); background: transparent; cursor: pointer;
   }
+  button:disabled { opacity: .55; cursor: default; }
   button.primary { background: var(--candle); border-color: var(--candle); color: var(--stone); font-weight: 600; font-size: 1.1rem; min-height: 3.5rem; }
   button.on { border-color: var(--candle); color: var(--candle); }
-  button.small { min-height: 2.5rem; padding: .35rem .8rem; font-size: .9rem; }
+  button.small { min-height: 2.75rem; padding: .35rem .8rem; font-size: .9rem; }
+  button.plain { min-height: 2.75rem; padding: .3rem .1rem; border: 0; color: var(--mist); text-decoration: underline; font-size: .9rem; }
 
   #message { margin-top: 1rem; padding: .8rem .9rem; background: var(--slate); border-left: 3px solid var(--candle); font-size: .95rem; }
   #message.problem { border-left-color: var(--rust); }
-  #message[hidden] { display: none; }
 
   section { margin-top: 1.8rem; padding-top: 1.1rem; border-top: 1px solid var(--rule); }
   h2 { font: 600 1.05rem/1.3 var(--body); }
   .hint { color: var(--mist); font-size: .9rem; margin-top: .25rem; }
+  .gap { margin-top: .7rem; }
   .noteRow { display: grid; grid-template-columns: 1fr auto; gap: .6rem; margin-top: .7rem; }
   input[type=text] { min-height: 3rem; padding: .5rem .8rem; border-radius: 6px; border: 1px solid var(--rule); background: var(--slate); min-width: 0; }
   input::placeholder { color: var(--mist); }
 
+  #map { position: relative; height: 19rem; margin-top: .7rem; overflow: hidden; background: var(--slate); border: 1px solid var(--rule); }
+  #tiles { position: absolute; inset: 0; }
+  #tiles img { position: absolute; width: 256px; height: 256px; max-width: none;
+               filter: invert(1) grayscale(1) brightness(.78) contrast(.9); }
+  #overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .zoom { position: absolute; top: .5rem; right: .5rem; display: grid; gap: .35rem; }
+  .zoom button { min-height: 2.6rem; min-width: 2.6rem; padding: 0 .5rem; background: var(--stone); font-size: 1rem; }
+
   ul { list-style: none; margin: .7rem 0 0; padding: 0; }
-  li { display: grid; grid-template-columns: 1fr auto; gap: .2rem .8rem; align-items: center; padding: .65rem 0; border-top: 1px solid var(--rule); }
-  li:first-child { border-top: 0; }
+  #list li { display: grid; grid-template-columns: 1fr auto; gap: .2rem .8rem; align-items: center; padding: .65rem 0 .2rem; border-top: 1px solid var(--rule); }
+  #list li:first-child { border-top: 0; }
   .devName { font-variant-numeric: tabular-nums; }
-  .devMeta { color: var(--mist); font-size: .875rem; grid-column: 1; }
+  li.mine .devName { color: var(--candle); font-weight: 600; }
+  .devMeta { color: var(--mist); font-size: .875rem; grid-column: 1 / -1; }
   .meter { height: 4px; background: var(--slate); grid-column: 1 / -1; }
   .meter i { display: block; height: 100%; background: var(--candle); }
   li.lost .meter i { background: var(--mist); }
+  .tagRow { grid-column: 1 / -1; display: flex; gap: 1.2rem; }
 
   .rules { margin: .7rem 0 0; padding-left: 1.2rem; list-style: disc; }
-  .rules li { display: list-item; border: 0; padding: .15rem 0; }
+  .rules li { padding: .15rem 0; }
   .warn { color: var(--rust); font-weight: 600; }
+  pre { white-space: pre-wrap; word-break: break-word; font: inherit; margin: .6rem 0 0; }
+  #summary { background: var(--slate); padding: .8rem .9rem; font-size: .9rem; }
   details { margin-top: 1.8rem; border-top: 1px solid var(--rule); padding-top: 1rem; color: var(--mist); font-size: .875rem; }
   summary { cursor: pointer; color: var(--fog); font-size: 1rem; }
-  pre { white-space: pre-wrap; word-break: break-word; font: inherit; margin: .6rem 0 0; }
+
+  @media print {
+    :root { --stone: #fff; --slate: #f1f1f1; --rule: #bbb; --fog: #111; --mist: #444; --candle: #9a5b00; --rust: #8a2a17; }
+    body { padding: 0; }
+    main { max-width: none; }
+    .reading, .trace, .facts, #peak, .actions, #message, #noteSection, #listSection, #logButtons, #advice, details, .zoom, #reportButtons { display: none !important; }
+    #report { display: block !important; }
+    #tiles img { filter: none; }
+    section { break-inside: avoid; }
+  }
 </style>
 </head>
 <body>
@@ -113,15 +138,16 @@
 
   <div class="actions">
     <button id="start" class="primary">Start listening</button>
-    <div class="pair">
-      <button id="sound" aria-pressed="false">Beeps off</button>
-      <button id="gps" aria-pressed="false">Location tags off</button>
+    <div class="trio">
+      <button id="sound" aria-pressed="false">Beeps: off</button>
+      <button id="voice" aria-pressed="false">Voice: off</button>
+      <button id="gps" aria-pressed="false">Location: off</button>
     </div>
   </div>
 
   <p id="message" hidden></p>
 
-  <section>
+  <section id="noteSection">
     <h2>Where are you right now?</h2>
     <p class="hint">Saved with the time and the signal strength. Leave it empty to drop a numbered marker.</p>
     <div class="noteRow">
@@ -131,37 +157,71 @@
     <p id="noteDone" class="hint" aria-live="polite"></p>
   </section>
 
-  <section>
+  <section id="mapSection">
+    <h2>Map of the signal</h2>
+    <p id="mapHint" class="hint">Turn on Location, then walk. Each reading is drawn where you stood, brighter where the signal was stronger.</p>
+    <div id="map" hidden>
+      <div id="tiles"></div>
+      <canvas id="overlay"></canvas>
+      <div class="zoom">
+        <button id="zoomIn" aria-label="Zoom in">+</button>
+        <button id="zoomOut" aria-label="Zoom out">&minus;</button>
+        <button id="zoomFit">Fit</button>
+      </div>
+    </div>
+    <p id="estimate" class="hint"></p>
+    <p id="credit" class="hint" hidden>Map &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors</p>
+  </section>
+
+  <section id="listSection">
     <h2 id="listTitle">Tiles heard</h2>
     <p id="listHint" class="hint">None yet.</p>
     <ul id="list"></ul>
-    <button id="unfollow" class="small" hidden>Follow the strongest instead</button>
+    <button id="unfollow" class="small gap" hidden>Follow the strongest instead</button>
+    <button id="ignoreAll" class="small gap" hidden>Ignore all of these</button>
+    <p id="ignoredInfo" class="hint" hidden></p>
+    <button id="showIgnored" class="plain" hidden>Stop ignoring them</button>
+    <p class="hint gap">Every Tile sends the same kind of signal, and none sends its name. When the Tile app updates your Tile to "now", the strongest one here is yours: tap Mine.</p>
   </section>
 
-  <section>
+  <section id="logSection">
     <h2>Log</h2>
     <p id="logInfo" class="hint">Nothing recorded yet. The log stays on this device.</p>
-    <div class="pair" style="margin-top:.7rem">
-      <button id="copyLog">Copy log</button>
-      <button id="shareLog">Share log</button>
+    <div id="logButtons">
+      <div class="pair gap">
+        <button id="showSummary">Police summary</button>
+        <button id="shareLog">Share log</button>
+      </div>
+      <div class="pair gap">
+        <button id="copyLog" class="small">Copy log</button>
+        <button id="openLog" class="small">Open a saved log</button>
+      </div>
+      <button id="clearLog" class="plain">Clear log</button>
+      <input id="file" type="file" accept=".csv,text/csv" hidden>
     </div>
-    <button id="clearLog" class="small" style="margin-top:.6rem">Clear log</button>
+    <div id="report" hidden>
+      <pre id="summary"></pre>
+      <div id="reportButtons" class="pair gap">
+        <button id="copySummary">Copy summary</button>
+        <button id="printReport">Print</button>
+      </div>
+    </div>
   </section>
 
-  <section>
+  <section id="advice">
     <h2>When the signal gets strong</h2>
     <ul class="rules">
       <li><span class="warn">Do not ring the Tile.</span> The sound tells whoever has it that it is tracked.</li>
       <li>Do not knock on a door or step onto private property.</li>
       <li>Save a note, walk away, and call the police with your report number.</li>
-      <li>This page hears every Tile nearby. A signal is a lead, not proof it is yours. If the Tile app updates your Tile to "now" at the same spot, it is yours.</li>
+      <li>A signal is a lead, not proof. The map shows where the signal was strongest, not an exact address.</li>
     </ul>
   </section>
 
   <details>
     <summary>Browser check and practice mode</summary>
     <pre id="diag"></pre>
-    <button id="demo" class="small" style="margin-top:.7rem">Practice with fake signals</button>
+    <button id="demo" class="small gap">Practice with fake signals</button>
   </details>
 </main>
 
@@ -178,9 +238,12 @@
   const TREND_STEP = 3;       // dB of change that counts as a real move
   const LOG_EVERY = 2;        // at most one log row per Tile per this many seconds
   const CHART_SECONDS = 90;
+  const STALL_AFTER = 20;     // seconds without any Bluetooth signal before warning
   const FLOOR = -100, CEILING = -40;
   const STORE = 'signal-finder-log-v1';
+  const TAGS = 'signal-finder-tags-v1';
   const MAX_ROWS = 20000;
+  const TILE_URL = 'https://tile.openstreetmap.org/';
 
   const $ = (id) => document.getElementById(id);
   const nowS = () => Date.now() / 1000;
@@ -189,17 +252,21 @@
     mode: 'idle',            // idle | scan | watch-all | pick | pick-presence | demo
     devices: new Map(),
     others: new Set(),
+    ignoredHeard: new Set(),
+    tags: {},                // device id -> 'mine' | 'ignore'
     locked: null,
-    adverts: 0,
+    adverts: 0, lastAdvert: 0, stalled: false,
     startedAt: 0,
     errors: [],
     skip: new Set(),
     scan: null, abort: null, demoTimer: null,
     sound: false, audio: null,
+    voice: false, lastSpoke: 0,
     gps: false, gpsWatch: null, fix: null,
     wake: null,
-    log: [], markers: 0, notes: 0, dirty: false,
-    clearArmed: 0,
+    log: [], signals: 0, notes: 0, located: 0, markers: 0, dirty: false, realLog: null,
+    clearArmed: 0, openArmed: 0,
+    zoom: 0, mapKey: '', tileImgs: new Map(),
   };
 
   // ---------------- pure helpers ----------------
@@ -230,6 +297,13 @@
     return 'Faint';
   }
 
+  // Keeps the word from flickering when the signal sits on a boundary.
+  function steadyZone(previous, rssi) {
+    const raw = zoneWord(rssi);
+    if (!previous || previous === raw) return raw;
+    return zoneWord(rssi - 1.5) === raw && zoneWord(rssi + 1.5) === raw ? raw : previous;
+  }
+
   function fraction(rssi) {
     return (Math.min(Math.max(rssi, FLOOR), CEILING) - FLOOR) / (CEILING - FLOOR);
   }
@@ -256,6 +330,95 @@
     return text.length > 8 ? text.slice(-8) : text;
   }
 
+  function metersBetween(a, b) {
+    const x = (b.lon - a.lon) * Math.PI / 180 * Math.cos((a.lat + b.lat) * Math.PI / 360);
+    const y = (b.lat - a.lat) * Math.PI / 180;
+    return Math.sqrt(x * x + y * y) * 6371000;
+  }
+
+  function median(values) {
+    const sorted = values.slice().sort((a, b) => a - b);
+    return sorted.length ? sorted[Math.floor(sorted.length / 2)] : 0;
+  }
+
+  // Readings with a position, for one device, as {lat, lon, acc, v, t}.
+  function located(rows, id) {
+    const out = [];
+    for (const r of rows) {
+      if (r.e !== 'signal' || r.id !== id || r.la === '' || r.lo === '') continue;
+      const v = r.s !== '' ? Number(r.s) : r.r !== '' ? Number(r.r) : NaN;
+      if (!Number.isFinite(v)) continue;
+      out.push({ lat: Number(r.la), lon: Number(r.lo), acc: r.ac === '' ? 15 : Number(r.ac), v, t: r.t });
+    }
+    return out;
+  }
+
+  // Where the signal was strongest: an average of the positions of the strongest
+  // readings, weighted by signal power. An estimate of an area, never an address.
+  function estimate(points) {
+    const good = points.filter((p) => p.acc <= 60);
+    if (good.length < 5) return null;
+    const max = Math.max(...good.map((p) => p.v));
+    const top = good.filter((p) => p.v >= max - 12);
+    let sum = 0, lat = 0, lon = 0;
+    for (const p of top) { const w = Math.pow(10, (p.v - max) / 10); sum += w; lat += w * p.lat; lon += w * p.lon; }
+    const centre = { lat: lat / sum, lon: lon / sum };
+    let spread = 0;
+    for (const p of top) { const d = metersBetween(centre, p); spread += Math.pow(10, (p.v - max) / 10) * d * d; }
+    const lats = good.map((p) => p.lat), lons = good.map((p) => p.lon);
+    const walked = metersBetween({ lat: Math.min(...lats), lon: Math.min(...lons) }, { lat: Math.max(...lats), lon: Math.max(...lons) });
+    return {
+      lat: +centre.lat.toFixed(6), lon: +centre.lon.toFixed(6),
+      radius: Math.max(15, Math.round(Math.sqrt(spread / sum) + median(top.map((p) => p.acc)))),
+      max: Math.round(max), used: top.length, total: good.length, walked: Math.round(walked),
+    };
+  }
+
+  // Web Mercator, in pixels at zoom z.
+  function project(lat, lon, z) {
+    const n = 256 * Math.pow(2, z);
+    const s = Math.min(Math.max(Math.sin(lat * Math.PI / 180), -0.9999), 0.9999);
+    return { x: (lon + 180) / 360 * n, y: (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n };
+  }
+
+  function parseCsv(text) {
+    const records = [];
+    let field = '', row = [], quoted = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (quoted) {
+        if (c === '"' && text[i + 1] === '"') { field += '"'; i++; }
+        else if (c === '"') quoted = false;
+        else field += c;
+      } else if (c === '"') quoted = true;
+      else if (c === ',') { row.push(field); field = ''; }
+      else if (c === '\n' || c === '\r') {
+        if (c === '\r' && text[i + 1] === '\n') i++;
+        row.push(field); field = '';
+        if (row.length > 1 || row[0] !== '') records.push(row);
+        row = [];
+      } else field += c;
+    }
+    row.push(field);
+    if (row.length > 1 || row[0] !== '') records.push(row);
+    if (!records.length) return [];
+    const head = records[0].map((h) => h.trim().toLowerCase());
+    const at = (name) => head.indexOf(name);
+    const cols = { t: at('time'), e: at('event'), id: at('device'), l: at('label'), n: at('name'), r: at('rssi_dbm'), s: at('smoothed_dbm'),
+                   la: at('latitude'), lo: at('longitude'), ac: at('accuracy_m'), p: at('tile_payload_hex'), x: at('note') };
+    if (cols.t < 0 || cols.e < 0) return [];
+    const num = (v) => (v === undefined || v === '' || !Number.isFinite(Number(v)) ? '' : Number(v));
+    const rows = [];
+    for (const rec of records.slice(1)) {
+      const t = Date.parse(rec[cols.t]);
+      if (!Number.isFinite(t)) continue;
+      const get = (k) => (cols[k] >= 0 && rec[cols[k]] !== undefined ? rec[cols[k]] : '');
+      rows.push({ t, e: get('e'), id: get('id'), l: get('l'), n: get('n'), r: num(get('r')), s: num(get('s')),
+                  la: num(get('la')), lo: num(get('lo')), ac: num(get('ac')), p: get('p'), x: get('x') });
+    }
+    return rows;
+  }
+
   // ---------------- readings ----------------
 
   function heard(dev, t) { return t - dev.last <= LOST_AFTER; }
@@ -275,36 +438,41 @@
     id = String(id);
     const label = forcedLabel || classify(name, ids);
     if (!label) { state.others.add(id); return null; }
+    if (state.tags[id] === 'ignore') { state.ignoredHeard.add(id); return null; }
     let dev = state.devices.get(id);
     if (!dev) {
-      dev = { id, label, name: '', first: t, last: 0, count: 0, rssi: null, smooth: null,
-              peak: null, peakTime: 0, peakFix: null, payload: '', lastLogged: 0, history: [], trace: [] };
+      dev = { id, label, name: '', first: t, last: 0, count: 0, rssi: null, smooth: null, zone: '',
+              peak: null, peakTime: 0, peakFix: null, payload: '', lastLogged: 0, history: [], trace: [],
+              announced: false, lastAlert: 0, zoneSaid: '' };
       state.devices.set(id, dev);
     }
     if (name) dev.name = String(name);
     if (payload) dev.payload = payload;
     const gap = t - dev.last;
+    let newPeak = false;
     dev.count += 1;
     dev.last = t;
     const value = Number(rssi);
     if (rssi != null && Number.isFinite(value) && value < 0) {
       dev.rssi = Math.round(value);
-      if (dev.smooth == null || gap > LOST_AFTER) { dev.smooth = value; dev.history = []; }
+      if (dev.smooth == null || gap > LOST_AFTER) { dev.smooth = value; dev.history = []; dev.zone = ''; }
       else dev.smooth += SMOOTHING * (value - dev.smooth);
-      if (dev.peak == null || value > dev.peak) { dev.peak = Math.round(value); dev.peakTime = t; dev.peakFix = state.fix; }
+      dev.zone = steadyZone(dev.zone, dev.smooth);
+      if (dev.peak == null || value > dev.peak) { dev.peak = Math.round(value); dev.peakTime = t; dev.peakFix = freshFix(t); newPeak = true; }
       dev.history.push({ t, s: dev.smooth });
       while (dev.history.length && t - dev.history[0].t > TREND_WINDOW * 2) dev.history.shift();
       dev.trace.push({ t, s: dev.smooth });
       while (dev.trace.length && t - dev.trace[0].t > CHART_SECONDS + 5) dev.trace.shift();
     }
-    if (t - dev.lastLogged >= LOG_EVERY) { dev.lastLogged = t; addRow('signal', dev, '', t); }
+    // A new strongest reading is always logged, so the log never understates the peak.
+    if (newPeak || t - dev.lastLogged >= LOG_EVERY) { dev.lastLogged = t; addRow('signal', dev, '', t); }
     return dev;
   }
 
-  function tiles() { return Array.from(state.devices.values()); }
-
   function ordered(t) {
-    return tiles().sort((a, b) => {
+    return Array.from(state.devices.values()).sort((a, b) => {
+      const ma = state.tags[a.id] === 'mine' ? 0 : 1, mb = state.tags[b.id] === 'mine' ? 0 : 1;
+      if (ma !== mb) return ma - mb;
       const la = heard(a, t) ? 0 : 1, lb = heard(b, t) ? 0 : 1;
       if (la !== lb) return la - lb;
       if (la === 0) return (b.smooth == null ? -200 : b.smooth) - (a.smooth == null ? -200 : a.smooth);
@@ -312,30 +480,61 @@
     });
   }
 
+  // The Tile the big reading follows: the one you chose, else yours, else the strongest.
   function target(t) {
     if (state.locked && state.devices.has(state.locked)) return state.devices.get(state.locked);
     const list = ordered(t);
     return list.length ? list[0] : null;
   }
 
+  function freshFix(t) {
+    return state.fix && (t || nowS()) - state.fix.t < 30 ? state.fix : null;
+  }
+
+  // ---------------- tags ----------------
+
+  function saveTags() { try { localStorage.setItem(TAGS, JSON.stringify(state.tags)); } catch (e) { /* storage can be unavailable */ } }
+  function loadTags() {
+    try { const tags = JSON.parse(localStorage.getItem(TAGS) || '{}'); if (tags && typeof tags === 'object') state.tags = tags; } catch (e) { state.tags = {}; }
+  }
+  function setTag(id, tag) {
+    if (tag) state.tags[id] = tag; else delete state.tags[id];
+    if (tag === 'ignore') { state.devices.delete(id); state.ignoredHeard.add(id); if (state.locked === id) state.locked = null; }
+    saveTags();
+    render();
+  }
+  function ignoredCount() { return Object.values(state.tags).filter((v) => v === 'ignore').length; }
+
   // ---------------- log ----------------
 
+  function count(row, by) {
+    if (row.e === 'signal') { state.signals += by; if (row.la !== '' && row.lo !== '') state.located += by; }
+    if (row.e === 'note') state.notes += by;
+  }
+
   function addRow(event, dev, note, t) {
-    const fix = state.fix && (t || nowS()) - state.fix.t < 30 ? state.fix : null;
-    state.log.push({
+    const fix = freshFix(t);
+    const row = {
       t: Math.round((t || nowS()) * 1000), e: event,
       id: dev ? dev.id : '', l: dev ? dev.label : '', n: dev ? dev.name : '',
       r: dev && dev.rssi != null ? dev.rssi : '', s: dev && dev.smooth != null ? Math.round(dev.smooth * 10) / 10 : '',
       la: fix ? fix.lat : '', lo: fix ? fix.lon : '', ac: fix ? fix.acc : '', p: dev ? dev.payload : '', x: note || '',
-    });
-    if (state.log.length > MAX_ROWS) state.log.splice(0, state.log.length - MAX_ROWS);
+    };
+    state.log.push(row);
+    count(row, 1);
+    if (state.log.length > MAX_ROWS) for (const old of state.log.splice(0, state.log.length - MAX_ROWS)) count(old, -1);
     state.dirty = true;
+  }
+
+  function recount() {
+    state.signals = 0; state.notes = 0; state.located = 0;
+    for (const row of state.log) count(row, 1);
   }
 
   function csv() {
     const cell = (v) => {
       const text = String(v == null ? '' : v);
-      return /[",\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+      return /[",\n\r]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
     };
     const head = ['time', 'event', 'device', 'label', 'name', 'rssi_dbm', 'smoothed_dbm', 'latitude', 'longitude', 'accuracy_m', 'tile_payload_hex', 'note'];
     const lines = [head.join(',')];
@@ -346,7 +545,7 @@
   }
 
   function saveLog() {
-    if (!state.dirty) return;
+    if (!state.dirty || state.realLog) return;      // practice readings are never stored
     state.dirty = false;
     try { localStorage.setItem(STORE, JSON.stringify(state.log)); } catch (e) { /* storage can be unavailable */ }
   }
@@ -356,13 +555,70 @@
       const rows = JSON.parse(localStorage.getItem(STORE) || '[]');
       if (Array.isArray(rows)) state.log = rows.slice(-MAX_ROWS);
     } catch (e) { state.log = []; }
-    state.notes = state.log.filter((r) => r.e === 'note').length;
+    recount();
+  }
+
+  // The device a map or a summary is about: the one followed, else yours, else the one with most readings.
+  function subjectId() {
+    const t = nowS(), live = target(t);
+    if (state.locked) return state.locked;
+    const counts = new Map();
+    for (const r of state.log) if (r.e === 'signal' && r.id) counts.set(r.id, (counts.get(r.id) || 0) + 1);
+    const mine = Array.from(counts.keys()).find((id) => state.tags[id] === 'mine');
+    if (mine) return mine;
+    if (live && counts.has(live.id)) return live.id;
+    let best = '', most = 0;
+    counts.forEach((n, id) => { if (n > most) { most = n; best = id; } });
+    return best;
+  }
+
+  function summaryText() {
+    const id = subjectId();
+    const rows = state.log.filter((r) => r.e === 'signal' && r.id === id);
+    const lines = ['Bluetooth signal log summary', ''];
+    if (!rows.length) {
+      lines.push('No Tile signal has been recorded yet.');
+      return lines.join('\n');
+    }
+    const stamp = (ms) => new Date(ms).toLocaleString([], { hour12: false });
+    const first = rows[0].t, last = rows[rows.length - 1].t;
+    lines.push('Recorded: ' + stamp(first) + ' to ' + stamp(last) + ' (local time)');
+    lines.push('Device: Tile-format Bluetooth tracker, listed here as ' + shortId(id) +
+      (state.tags[id] === 'mine' ? ' (marked by the owner as their own)' : ' (not confirmed as the owner\'s)'));
+    const withPlace = rows.filter((r) => r.la !== '');
+    lines.push('Readings: ' + rows.length + ', of which ' + withPlace.length + ' have a GPS position');
+    const strongest = rows.reduce((a, b) => ((b.r === '' ? -999 : b.r) > (a.r === '' ? -999 : a.r) ? b : a));
+    if (strongest.r !== '') {
+      lines.push('Strongest reading: ' + strongest.r + ' dBm at ' + stamp(strongest.t) +
+        (strongest.la !== '' ? ', at ' + strongest.la + ', ' + strongest.lo + ' (GPS within ' + strongest.ac + ' m)' : ', no GPS position'));
+    }
+    const est = estimate(located(state.log, id));
+    if (est && est.walked >= 25) {
+      lines.push('Estimated strongest area: ' + est.lat + ', ' + est.lon + ', within about ' + est.radius + ' m');
+      lines.push('  ' + mapLink(est));
+      lines.push('  Based on the ' + est.used + ' strongest of ' + est.total + ' positioned readings over about ' + est.walked + ' m of ground.');
+    }
+    const ids = Array.from(new Set(rows.map((r) => r.p).filter(Boolean)));
+    if (ids.length) {
+      lines.push('Rotating IDs broadcast by the device (hex): ' + ids.slice(-12).join(', '));
+      lines.push('  The maker of the tracker can match these to a registered device.');
+    }
+    const notes = state.log.filter((r) => r.e === 'note');
+    if (notes.length) {
+      lines.push('', 'Notes made on the spot:');
+      for (const n of notes.slice(-40)) lines.push('  ' + stamp(n.t) + '  "' + n.x + '"' + (n.r !== '' ? '  ' + n.r + ' dBm' : '  no signal') + (n.la !== '' ? '  at ' + n.la + ', ' + n.lo : ''));
+    }
+    lines.push('', 'How to read this: dBm closer to zero means a stronger signal and a shorter distance.',
+      'Bluetooth reaches a few hundred feet at most, and walls shorten that. The estimated area',
+      'is where the signal was strongest. It is not an exact address.');
+    return lines.join('\n');
   }
 
   // ---------------- Bluetooth ----------------
 
   function onAdvert(event, forcedLabel, forcedId) {
     state.adverts += 1;
+    state.lastAdvert = nowS();
     try {
       const dev = event.device || {};
       const name = event.name || dev.name || '';
@@ -394,7 +650,8 @@
 
   async function pickOne(bt) {
     const device = await bt.requestDevice({ filters: [{ services: [0xfeed] }, { services: [0xfeec] }, { name: 'Tile' }] });
-    ingest(device.id || device.name || 'picked', device.name || 'Tile', null, [], '', 'Tile');
+    const picked = ingest(device.id || device.name || 'picked', device.name || 'Tile', null, [], '', 'Tile');
+    if (picked) { picked.announced = true; picked.lastAlert = nowS(); }   // you just chose it: no alert needed
     state.locked = String(device.id || device.name || 'picked');
     if (typeof device.watchAdvertisements !== 'function') return 'pick-presence';
     device.addEventListener('advertisementreceived', onPickedAdvert);
@@ -436,6 +693,8 @@
       const mode = await run();
       state.mode = mode;
       state.startedAt = nowS();
+      state.lastAdvert = nowS();
+      state.stalled = false;
       addRow('start', null, 'listening: ' + mode);
       requestWake();
       if (mode === 'pick-presence') {
@@ -475,31 +734,59 @@
     try { if (bt && typeof bt.unwatchAdvertisements === 'function') bt.unwatchAdvertisements(); } catch (e) { /* ignore */ }
     if (state.demoTimer) { clearInterval(state.demoTimer); state.demoTimer = null; }
     state.scan = null; state.abort = null;
-    if (state.mode !== 'idle') addRow('stop', null, '');
+    if (state.realLog) {
+      // Leaving practice mode: throw the fake readings away and bring the real log back.
+      state.log = state.realLog; state.realLog = null; state.dirty = false;
+      state.devices.clear(); state.others.clear(); state.locked = null; state.fix = null;
+      recount();
+    } else if (state.mode !== 'idle') addRow('stop', null, '');
     state.mode = 'idle';
+    state.stalled = false;
     releaseWake();
     saveLog();
     render();
   }
 
+  // iPhones stop feeding a page when the screen locks or the browser goes to the background.
+  function checkStall(t) {
+    if (state.mode !== 'scan' && state.mode !== 'watch-all') return;
+    if (!state.adverts || t - state.lastAdvert < STALL_AFTER) {
+      if (state.stalled && state.adverts && t - state.lastAdvert < STALL_AFTER) { state.stalled = false; showMessage('Listening again.'); }
+      return;
+    }
+    if (state.stalled) return;
+    state.stalled = true;
+    const bt = navigator.bluetooth;
+    if (state.mode === 'watch-all' && bt && typeof bt.watchAdvertisements === 'function') {
+      try { Promise.resolve(bt.watchAdvertisements()).catch((e) => noteError('resume', e)); } catch (e) { noteError('resume', e); }
+    }
+    showMessage('No Bluetooth signals for ' + STALL_AFTER + ' seconds. If the screen locked or you left this app, tap Stop listening, then Start listening.', true);
+    speak('No Bluetooth signals');
+  }
+
   function startDemo() {
     stopListening();
     state.devices.clear(); state.others.clear(); state.locked = null;
+    state.realLog = state.log; state.log = []; recount();
     state.mode = 'demo'; state.startedAt = nowS();
     const started = nowS();
     const tileId = '0000feed' + BASE_TAIL;
+    const home = { lat: 40.0, lon: -100.0 };
     state.demoTimer = setInterval(() => {
       const t = nowS() - started;
-      const level = -96 + 42 * Math.pow(Math.sin(Math.PI * (t % 40) / 40), 2);
-      if (level > -94) ingest('demo-tile-1', 'Tile', Math.round(level + (Math.random() - 0.5) * 5), [tileId], '');
+      const phase = (t % 40) / 40;
+      const level = -96 + 42 * Math.pow(Math.sin(Math.PI * phase), 2);
+      // A pretend walk along a street and back, so the map has something to draw.
+      state.fix = { lat: +(home.lat + 0.0006 * Math.sin(Math.PI * phase)).toFixed(6), lon: +(home.lon + 0.0009 * phase).toFixed(6), acc: 8, t: nowS() };
+      if (level > -94) ingest('demo-tile-1', 'Tile', Math.round(level + (Math.random() - 0.5) * 5), [tileId], '0200a1b2c3d4e5f60718');
       if (Math.random() < 0.5) ingest('demo-tile-2', 'Tile', Math.round(-90 + (Math.random() - 0.5) * 4), [tileId], '');
       ingest('demo-other-' + Math.floor(Math.random() * 12), '', -80, [], '');
     }, 400);
-    showMessage('Practice mode. These signals are fake.');
+    showMessage('Practice mode. These signals and positions are fake, and none of it is saved. Tap Stop listening to leave.');
     render();
   }
 
-  // ---------------- sound, location, screen ----------------
+  // ---------------- sound, voice, location, screen ----------------
 
   function unlockAudio() {
     if (!state.sound) return;
@@ -510,16 +797,31 @@
     } catch (e) { noteError('sound', e); }
   }
 
-  function beep(strength) {
+  function beep(strength, delay) {
     const ctx = state.audio;
     if (!ctx) return;
+    const at = ctx.currentTime + (delay || 0);
     const osc = ctx.createOscillator(), gain = ctx.createGain();
     osc.frequency.value = 500 + 1300 * strength;
-    gain.gain.setValueAtTime(0.0001, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.25, ctx.currentTime + 0.01);
-    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.09);
+    gain.gain.setValueAtTime(0.0001, at);
+    gain.gain.exponentialRampToValueAtTime(0.25, at + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.09);
     osc.connect(gain); gain.connect(ctx.destination);
-    osc.start(); osc.stop(ctx.currentTime + 0.1);
+    osc.start(at); osc.stop(at + 0.1);
+  }
+
+  function chime() {
+    if (!state.sound) return;
+    try { beep(0.3, 0); beep(0.6, 0.14); beep(0.95, 0.28); } catch (e) { noteError('sound', e); }
+  }
+
+  function speak(text) {
+    if (!state.voice || !window.speechSynthesis || typeof SpeechSynthesisUtterance !== 'function') return;
+    try {
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+      state.lastSpoke = nowS();
+    } catch (e) { noteError('voice', e); }
   }
 
   function beepLoop() {
@@ -528,19 +830,56 @@
       const t = nowS(), dev = state.mode === 'idle' ? null : target(t);
       if (state.sound && dev && heard(dev, t) && dev.smooth != null) {
         const strength = (Math.min(Math.max(dev.smooth, -95), -50) + 95) / 45;
-        beep(strength);
+        beep(strength, 0);
         wait = 1.6 - 1.45 * strength;
       }
     } catch (e) { noteError('sound', e); }
     setTimeout(beepLoop, wait * 1000);
   }
 
+  // Chime and speak when a Tile is first picked up, when its reading changes, and when it is lost.
+  function announce(dev, t) {
+    if (!dev || state.mode === 'idle') return;
+    const live = heard(dev, t);
+    if (live && !dev.announced) {
+      dev.announced = true;
+      dev.zoneSaid = dev.zone;
+      if (t - dev.lastAlert > 30) {
+        dev.lastAlert = t;
+        const mine = state.tags[dev.id] === 'mine';
+        chime();
+        speak((mine ? 'Your Tile. ' : 'Tile signal. ') + (dev.zone || 'In range'));
+        showMessage((mine ? 'Your Tile was picked up at ' : 'A Tile signal was picked up at ') + clock(t) + '.');
+      }
+    } else if (!live && dev.announced) {
+      dev.announced = false;
+      speak('Signal lost');
+    } else if (live && dev.zone && dev.zone !== dev.zoneSaid && t - state.lastSpoke > 3) {
+      dev.zoneSaid = dev.zone;
+      speak(dev.zone);
+    }
+  }
+
+  function paintToggle(id, label, on) {
+    $(id).textContent = label + ': ' + (on ? 'on' : 'off');
+    $(id).classList.toggle('on', on);
+    $(id).setAttribute('aria-pressed', String(on));
+  }
+
   function toggleSound() {
     state.sound = !state.sound;
     unlockAudio();
-    $('sound').textContent = state.sound ? 'Beeps on' : 'Beeps off';
-    $('sound').classList.toggle('on', state.sound);
-    $('sound').setAttribute('aria-pressed', String(state.sound));
+    paintToggle('sound', 'Beeps', state.sound);
+  }
+
+  function toggleVoice() {
+    if (!state.voice && (!window.speechSynthesis || typeof SpeechSynthesisUtterance !== 'function')) {
+      showMessage('This browser cannot speak. Use Beeps instead.', true);
+      return;
+    }
+    state.voice = !state.voice;
+    paintToggle('voice', 'Voice', state.voice);
+    if (state.voice) speak('Voice on');
   }
 
   function toggleGps() {
@@ -554,16 +893,10 @@
       state.gps = true;
       state.gpsWatch = navigator.geolocation.watchPosition(
         (pos) => { state.fix = { lat: +pos.coords.latitude.toFixed(6), lon: +pos.coords.longitude.toFixed(6), acc: Math.round(pos.coords.accuracy), t: nowS() }; },
-        (error) => { noteError('location', error); state.gps = false; state.fix = null; showMessage('Location is not available. Type where you are in the note box instead.', true); paintGps(); },
+        (error) => { noteError('location', error); state.gps = false; state.fix = null; showMessage('Location is not available. Allow it for this browser in the phone\'s settings, or type where you are in the note box.', true); paintToggle('gps', 'Location', false); },
         { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
     }
-    paintGps();
-  }
-
-  function paintGps() {
-    $('gps').textContent = state.gps ? 'Location tags on' : 'Location tags off';
-    $('gps').classList.toggle('on', state.gps);
-    $('gps').setAttribute('aria-pressed', String(state.gps));
+    paintToggle('gps', 'Location', state.gps);
   }
 
   async function requestWake() {
@@ -583,8 +916,8 @@
     box.classList.toggle('problem', !!problem);
   }
 
-  function mapLink(fix) {
-    return 'https://maps.apple.com/?q=' + fix.lat + ',' + fix.lon;
+  function mapLink(place) {
+    return 'https://maps.apple.com/?q=' + place.lat + ',' + place.lon;
   }
 
   const MODE_TEXT = { idle: 'Not listening', scan: 'Listening', 'watch-all': 'Listening', pick: 'Following one Tile', 'pick-presence': 'Tile in range', demo: 'Practice mode' };
@@ -592,11 +925,13 @@
   function render() {
     const t = nowS();
     const listening = state.mode !== 'idle';
+    checkStall(t);
     $('start').textContent = listening ? 'Stop listening' : 'Start listening';
     $('status').textContent = MODE_TEXT[state.mode] + (listening && state.mode !== 'pick' ? ', ' + state.others.size + ' others heard' : '');
     $('status').classList.toggle('live', listening);
 
     const dev = target(t);
+    announce(dev, t);
     const word = $('word'), trendBox = $('trend');
     let quiet = true, trendClass = '';
     if (!dev) {
@@ -609,7 +944,7 @@
       const live = heard(dev, t);
       if (live && dev.smooth != null) {
         quiet = false;
-        word.textContent = zoneWord(dev.smooth);
+        word.textContent = dev.zone || zoneWord(dev.smooth);
         const move = trend(dev, t);
         trendBox.textContent = move === 'closer' ? 'Getting closer' : move === 'farther' ? 'Getting farther away' : move === 'steady' ? 'Holding steady' : 'Just picked up';
         trendClass = move === 'closer' ? 'closer' : '';
@@ -640,11 +975,12 @@
 
     drawChart(dev, t);
     renderList(t);
+    renderMap(false);
 
-    const signals = state.log.filter((r) => r.e === 'signal').length;
     $('logInfo').textContent = state.log.length
-      ? signals + ' readings and ' + state.notes + ' notes recorded. The log stays on this device.'
+      ? state.signals + ' readings (' + state.located + ' with a position) and ' + state.notes + ' notes recorded. The log stays on this device.'
       : 'Nothing recorded yet. The log stays on this device.';
+    if (!$('report').hidden) $('summary').textContent = summaryText();
 
     const bt = navigator.bluetooth;
     $('diag').textContent = [
@@ -653,43 +989,63 @@
       'Listen to everything (watchAdvertisements): ' + (bt && typeof bt.watchAdvertisements === 'function' ? 'yes' : 'no'),
       'Pick one device (requestDevice): ' + (bt && typeof bt.requestDevice === 'function' ? 'yes' : 'no'),
       'Mode: ' + state.mode + ', signals received: ' + state.adverts,
+      'Tiles: ' + state.devices.size + ' listed, ' + ignoredCount() + ' ignored. Other devices: ' + state.others.size,
       'Location: ' + (state.fix ? state.fix.lat + ', ' + state.fix.lon + ' (within ' + state.fix.acc + ' m)' : state.gps ? 'waiting for a fix' : 'off'),
+      'Voice: ' + (window.speechSynthesis ? 'available' : 'not available'),
       state.errors.length ? 'Problems:\n  ' + state.errors.join('\n  ') : 'Problems: none',
       navigator.userAgent,
     ].join('\n');
   }
 
+  function plainButton(label, action) {
+    const button = document.createElement('button');
+    button.className = 'plain';
+    button.textContent = label;
+    button.addEventListener('click', action);
+    return button;
+  }
+
   function renderList(t) {
     const list = ordered(t);
+    const pickMode = state.mode === 'pick' || state.mode === 'pick-presence';
     $('listTitle').textContent = 'Tiles heard' + (list.length ? ' (' + list.length + ')' : '');
     $('listHint').textContent = !list.length ? 'None yet.'
       : state.locked ? 'Following one Tile. The others are still listed.'
-      : 'The reading above follows the strongest. Tap Follow to stay on one.';
-    $('unfollow').hidden = !state.locked || state.mode === 'pick' || state.mode === 'pick-presence';
+      : 'The reading above follows yours if you marked one, otherwise the strongest.';
+    $('unfollow').hidden = !state.locked || pickMode;
+    $('ignoreAll').hidden = !list.some((d) => state.tags[d.id] !== 'mine') || pickMode;
+    const ignored = ignoredCount();
+    $('ignoredInfo').hidden = !ignored;
+    $('ignoredInfo').textContent = 'Ignoring ' + ignored + (ignored === 1 ? ' Tile' : ' Tiles') + ' (' + state.ignoredHeard.size + ' heard this session).';
+    $('showIgnored').hidden = !ignored;
     const ul = $('list');
     ul.textContent = '';
     for (const dev of list) {
-      const live = heard(dev, t);
+      const live = heard(dev, t), mine = state.tags[dev.id] === 'mine';
       const li = document.createElement('li');
-      if (!live) li.className = 'lost';
+      li.className = (live ? '' : 'lost') + (mine ? ' mine' : '');
       const name = document.createElement('span');
       name.className = 'devName';
-      name.textContent = (dev.id === state.locked ? 'Following: ' : '') + 'Tile ' + shortId(dev.id) + (dev.label === 'Tile' ? '' : ' (' + dev.label.replace(/^Tile \(|\)$/g, '') + ')');
-      const button = document.createElement('button');
-      button.className = 'small';
-      button.textContent = dev.id === state.locked ? 'Following' : 'Follow';
-      button.disabled = dev.id === state.locked;
-      button.addEventListener('click', () => { state.locked = dev.id; render(); });
+      name.textContent = (mine ? 'Your Tile ' : 'Tile ') + shortId(dev.id) + (dev.label === 'Tile' ? '' : ' (' + dev.label.replace(/^Tile \(|\)$/g, '') + ')');
+      const follow = document.createElement('button');
+      follow.className = 'small';
+      follow.textContent = dev.id === state.locked ? 'Following' : 'Follow';
+      follow.disabled = dev.id === state.locked;
+      follow.addEventListener('click', () => { state.locked = dev.id; render(); });
       const meta = document.createElement('span');
       meta.className = 'devMeta';
-      meta.textContent = (live && dev.smooth != null ? zoneWord(dev.smooth) + ', ' + Math.round(dev.smooth) + ' dBm' : live ? 'In range' : 'Lost') +
+      meta.textContent = (live && dev.smooth != null ? (dev.zone || zoneWord(dev.smooth)) + ', ' + Math.round(dev.smooth) + ' dBm' : live ? 'In range' : 'Lost') +
         ', ' + ago(t - dev.last) + (dev.peak != null ? ', strongest ' + dev.peak : '');
       const meter = document.createElement('div');
       meter.className = 'meter';
       const fill = document.createElement('i');
       fill.style.width = (dev.smooth != null ? Math.round(fraction(dev.smooth) * 100) : 0) + '%';
       meter.append(fill);
-      li.append(name, button, meta, meter);
+      const tags = document.createElement('div');
+      tags.className = 'tagRow';
+      tags.append(mine ? plainButton('Not mine', () => setTag(dev.id, null)) : plainButton('Mine', () => setTag(dev.id, 'mine')));
+      if (!mine) tags.append(plainButton('Ignore', () => setTag(dev.id, 'ignore')));
+      li.append(name, follow, meta, meter, tags);
       ul.append(li);
     }
   }
@@ -734,6 +1090,129 @@
     }
   }
 
+  // ---------------- map ----------------
+
+  function renderMap(force) {
+    const id = subjectId();
+    const points = id ? located(state.log, id) : [];
+    const box = $('map');
+    if (!points.length) {
+      box.hidden = true; $('credit').hidden = true; $('estimate').textContent = '';
+      $('mapHint').textContent = state.gps && state.mode !== 'idle' ? 'Location is on. The map appears with the first positioned reading of a Tile.'
+        : 'Turn on Location, then walk. Each reading is drawn where you stood, brighter where the signal was stronger.';
+      state.mapKey = '';
+      return;
+    }
+    box.hidden = false;
+    const w = box.clientWidth, h = box.clientHeight;
+    if (!w || !h) return;
+    const key = [id, points.length, state.zoom, w, h, state.fix ? state.fix.lat + ',' + state.fix.lon : ''].join('|');
+    if (!force && key === state.mapKey) return;
+    state.mapKey = key;
+    $('mapHint').textContent = 'Each dot is a reading where you stood. Brighter and larger means a stronger signal.';
+    $('credit').hidden = false;
+
+    const raw = estimate(points);
+    const est = raw && raw.walked >= 25 ? raw : null;
+    const all = points.concat(est ? [est] : []);
+    const lats = all.map((p) => p.lat), lons = all.map((p) => p.lon);
+    const south = Math.min(...lats), north = Math.max(...lats), west = Math.min(...lons), east = Math.max(...lons);
+    let z = 19;
+    for (; z > 2; z--) {
+      const a = project(north, west, z), b = project(south, east, z);
+      if (b.x - a.x <= w - 70 && b.y - a.y <= h - 70) break;
+    }
+    z = Math.min(19, Math.max(2, z + state.zoom));
+    const centre = project((south + north) / 2, (west + east) / 2, z);
+    const left = centre.x - w / 2, top = centre.y - h / 2;
+    const px = (p) => { const q = project(p.lat, p.lon, z); return { x: q.x - left, y: q.y - top }; };
+
+    // Street map tiles. If they cannot load (no signal), the trail is still drawn.
+    const wanted = new Set(), n = Math.pow(2, z);
+    for (let tx = Math.floor(left / 256); tx <= Math.floor((left + w) / 256); tx++) {
+      for (let ty = Math.floor(top / 256); ty <= Math.floor((top + h) / 256); ty++) {
+        if (ty < 0 || ty >= n) continue;
+        const name = z + '/' + (((tx % n) + n) % n) + '/' + ty;
+        wanted.add(name);
+        let img = state.tileImgs.get(name);
+        if (!img) {
+          img = document.createElement('img');
+          img.alt = ''; img.decoding = 'async';
+          img.addEventListener('error', () => { img.style.visibility = 'hidden'; });
+          img.src = TILE_URL + name + '.png';
+          state.tileImgs.set(name, img);
+          $('tiles').append(img);
+        }
+        img.style.left = Math.round(tx * 256 - left) + 'px';
+        img.style.top = Math.round(ty * 256 - top) + 'px';
+      }
+    }
+    state.tileImgs.forEach((img, name) => { if (!wanted.has(name)) { img.remove(); state.tileImgs.delete(name); } });
+
+    const canvas = $('overlay');
+    const ratio = window.devicePixelRatio || 1;
+    canvas.width = Math.round(w * ratio); canvas.height = Math.round(h * ratio);
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    const css = getComputedStyle(document.documentElement);
+    const fog = css.getPropertyValue('--fog').trim(), candle = css.getPropertyValue('--candle').trim(), stone = css.getPropertyValue('--stone').trim();
+
+    ctx.strokeStyle = fog; ctx.globalAlpha = 0.35; ctx.lineWidth = 1.5; ctx.lineJoin = 'round';
+    ctx.beginPath();
+    points.forEach((p, i) => { const q = px(p); if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y); });
+    ctx.stroke();
+
+    const byStrength = points.slice().sort((a, b) => a.v - b.v);
+    for (const p of byStrength) {
+      const f = fraction(p.v), q = px(p);
+      ctx.globalAlpha = 0.18 + 0.82 * f;
+      ctx.fillStyle = candle;
+      ctx.beginPath(); ctx.arc(q.x, q.y, 3 + 7 * f, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    const metersPerPixel = 156543.03392 * Math.cos((south + north) / 2 * Math.PI / 180) / Math.pow(2, z);
+    if (est) {
+      const q = px(est);
+      ctx.strokeStyle = candle; ctx.lineWidth = 2; ctx.setLineDash([6, 5]);
+      ctx.beginPath(); ctx.arc(q.x, q.y, Math.max(8, est.radius / metersPerPixel), 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.beginPath(); ctx.moveTo(q.x - 6, q.y); ctx.lineTo(q.x + 6, q.y); ctx.moveTo(q.x, q.y - 6); ctx.lineTo(q.x, q.y + 6); ctx.stroke();
+    }
+    ctx.fillStyle = fog;
+    for (const r of state.log) {
+      if (r.e !== 'note' || r.la === '') continue;
+      const q = px({ lat: Number(r.la), lon: Number(r.lo) });
+      ctx.fillRect(q.x - 3.5, q.y - 3.5, 7, 7);
+    }
+    const fix = freshFix();
+    if (fix) {
+      const q = px(fix);
+      ctx.strokeStyle = fog; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(q.x, q.y, 7, 0, Math.PI * 2); ctx.stroke();
+    }
+    // Scale bar.
+    const nice = [5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000].find((m) => m / metersPerPixel >= 50) || 5000;
+    const bar = nice / metersPerPixel;
+    ctx.fillStyle = stone; ctx.globalAlpha = 0.8; ctx.fillRect(8, h - 30, bar + 16, 22); ctx.globalAlpha = 1;
+    ctx.strokeStyle = fog; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(16, h - 14); ctx.lineTo(16 + bar, h - 14); ctx.stroke();
+    ctx.fillStyle = fog; ctx.font = '11px ' + css.getPropertyValue('--body'); ctx.textBaseline = 'bottom';
+    ctx.fillText(nice >= 1000 ? nice / 1000 + ' km' : nice + ' m', 16, h - 16);
+
+    const box2 = $('estimate');
+    box2.textContent = '';
+    if (est) {
+      box2.append('Strongest area (dashed circle): within about ' + est.radius + ' m of ' + est.lat + ', ' + est.lon + '. ');
+      const link = document.createElement('a');
+      link.href = mapLink(est); link.target = '_blank'; link.rel = 'noopener'; link.textContent = 'Open in Maps';
+      box2.append(link, '. This is an estimate of an area, not an address.');
+    } else {
+      box2.textContent = 'Keep walking, ideally around the whole block. The strongest area is estimated once readings cover more ground.';
+    }
+  }
+
   // ---------------- buttons ----------------
 
   function saveNote() {
@@ -743,15 +1222,13 @@
     const t = nowS(), dev = target(t);
     const live = dev && heard(dev, t);
     addRow('note', live ? dev : null, text, t);
-    state.notes += 1;
     input.value = '';
     $('noteDone').textContent = 'Saved "' + text + '" at ' + clock(t) + (live && dev.smooth != null ? ', ' + Math.round(dev.smooth) + ' dBm.' : ', no Tile signal at that moment.');
     saveLog();
     render();
   }
 
-  async function copyLog() {
-    const text = csv();
+  async function copyText(text, what) {
     let done = false;
     try { await navigator.clipboard.writeText(text); done = true; } catch (e) {
       try {
@@ -760,7 +1237,7 @@
         done = document.execCommand('copy'); area.remove();
       } catch (e2) { noteError('copy', e2); }
     }
-    showMessage(done ? 'Log copied. Paste it into Notes or an email.' : 'Copying is blocked in this browser. Use Share log instead.', !done);
+    showMessage(done ? what + ' copied. Paste it into Notes or an email.' : 'Copying is blocked in this browser. Use Share log instead.', !done);
   }
 
   async function shareLog() {
@@ -778,34 +1255,80 @@
     } catch (e) { if (!e || e.name !== 'AbortError') { noteError('share', e); showMessage('Sharing is not available here. Use Copy log instead.', true); } }
   }
 
+  // Asks for a second tap before anything that throws data away.
+  function armed(buttonId, stateKey, warning, restore) {
+    const button = $(buttonId);
+    if (Date.now() - state[stateKey] <= 4000) { state[stateKey] = 0; button.textContent = restore; return true; }
+    state[stateKey] = Date.now();
+    button.textContent = warning;
+    setTimeout(() => { if (state[stateKey]) { state[stateKey] = 0; button.textContent = restore; } }, 4000);
+    return false;
+  }
+
   function clearLog() {
-    const button = $('clearLog');
-    if (Date.now() - state.clearArmed > 4000) {
-      state.clearArmed = Date.now();
-      button.textContent = 'Tap again to erase the log';
-      setTimeout(() => { button.textContent = 'Clear log'; }, 4000);
-      return;
-    }
-    state.clearArmed = 0;
-    state.log = []; state.notes = 0; state.markers = 0; state.dirty = true;
+    if (!armed('clearLog', 'clearArmed', 'Tap again to erase the log', 'Clear log')) return;
+    state.log = []; state.markers = 0; state.dirty = true;
+    recount();
     saveLog();
-    button.textContent = 'Clear log';
     render();
+  }
+
+  function openLog() {
+    if (state.log.length && !armed('openLog', 'openArmed', 'Tap again: replaces this log', 'Open a saved log')) return;
+    $('file').click();
+  }
+
+  function loadFile(file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const rows = parseCsv(String(reader.result || ''));
+      if (!rows.length) { showMessage('That file is not a signal log from this page.', true); return; }
+      if (state.mode !== 'idle') stopListening();
+      state.log = rows.slice(-MAX_ROWS); state.dirty = true; state.locked = null;
+      recount();
+      saveLog();
+      $('report').hidden = false;
+      showMessage('Opened ' + file.name + ': ' + state.signals + ' readings and ' + state.notes + ' notes.');
+      render();
+      renderMap(true);
+    };
+    reader.readAsText(file);
   }
 
   $('start').addEventListener('click', () => { if (state.mode === 'idle') startListening(); else stopListening(); });
   $('sound').addEventListener('click', toggleSound);
+  $('voice').addEventListener('click', toggleVoice);
   $('gps').addEventListener('click', toggleGps);
   $('saveNote').addEventListener('click', saveNote);
   $('note').addEventListener('keydown', (event) => { if (event.key === 'Enter') saveNote(); });
   $('unfollow').addEventListener('click', () => { state.locked = null; render(); });
-  $('copyLog').addEventListener('click', copyLog);
+  $('ignoreAll').addEventListener('click', () => {
+    for (const dev of Array.from(state.devices.values())) if (state.tags[dev.id] !== 'mine') { state.tags[dev.id] = 'ignore'; state.devices.delete(dev.id); state.ignoredHeard.add(dev.id); }
+    state.locked = null; saveTags(); render();
+  });
+  $('showIgnored').addEventListener('click', () => {
+    for (const id of Object.keys(state.tags)) if (state.tags[id] === 'ignore') delete state.tags[id];
+    state.ignoredHeard.clear(); saveTags(); render();
+  });
+  $('showSummary').addEventListener('click', () => { $('report').hidden = !$('report').hidden; render(); });
+  $('copySummary').addEventListener('click', () => copyText(summaryText(), 'Summary'));
+  $('printReport').addEventListener('click', () => window.print());
+  $('copyLog').addEventListener('click', () => copyText(csv(), 'Log'));
   $('shareLog').addEventListener('click', shareLog);
+  $('openLog').addEventListener('click', openLog);
+  $('file').addEventListener('change', (event) => { loadFile(event.target.files[0]); event.target.value = ''; });
   $('clearLog').addEventListener('click', clearLog);
   $('demo').addEventListener('click', startDemo);
+  $('zoomIn').addEventListener('click', () => { state.zoom = Math.min(state.zoom + 1, 6); renderMap(true); });
+  $('zoomOut').addEventListener('click', () => { state.zoom = Math.max(state.zoom - 1, -8); renderMap(true); });
+  $('zoomFit').addEventListener('click', () => { state.zoom = 0; renderMap(true); });
+  window.addEventListener('beforeprint', () => { $('summary').textContent = summaryText(); renderMap(true); });
+  window.addEventListener('resize', () => renderMap(true));
   document.addEventListener('visibilitychange', () => { if (!document.hidden && state.mode !== 'idle') requestWake(); if (document.hidden) saveLog(); });
   window.addEventListener('pagehide', saveLog);
 
+  loadTags();
   loadLog();
   render();
   setInterval(render, 500);
@@ -813,7 +1336,8 @@
   beepLoop();
 
   // Exposed for the checks in test_web.mjs.
-  window.signalFinder = { state, shortUuid, classify, zoneWord, ingest, trend, heard, target, csv, render };
+  window.signalFinder = { state, shortUuid, classify, zoneWord, steadyZone, ingest, trend, heard, target, csv, parseCsv,
+                          estimate, located, project, metersBetween, summaryText, render, renderMap, setTag };
 })();
 </script>
 </body>
