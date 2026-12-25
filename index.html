@@ -1,0 +1,820 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#1d242c">
+<title>Signal finder</title>
+<style>
+  :root {
+    --stone: #1d242c;
+    --slate: #28323d;
+    --rule: #3a4653;
+    --fog: #d7dfe6;
+    --mist: #8f9ca9;
+    --candle: #f0b354;
+    --rust: #d0705a;
+    --display: "Avenir Next Condensed", "Bahnschrift", "DIN Condensed", "Roboto Condensed", "Arial Narrow", system-ui, sans-serif;
+    --body: "Avenir Next", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--stone);
+    color: var(--fog);
+    font: 400 1rem/1.5 var(--body);
+    padding: max(1rem, env(safe-area-inset-top)) max(1.1rem, env(safe-area-inset-right))
+             max(2rem, env(safe-area-inset-bottom)) max(1.1rem, env(safe-area-inset-left));
+  }
+  main { max-width: 30rem; margin: 0 auto; }
+  h1, h2, p { margin: 0; }
+  button, input { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--candle); outline-offset: 3px; }
+
+  .top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .15rem 1rem; }
+  .top h1 { font: 500 1rem/1.2 var(--body); color: var(--mist); white-space: nowrap; }
+  #status { font-size: .875rem; color: var(--mist); }
+  #status.live { color: var(--candle); }
+
+  .reading { margin-top: 1.4rem; }
+  #word {
+    font: 600 clamp(3.4rem, 19vw, 5.2rem)/.92 var(--display);
+    letter-spacing: -.01em;
+    color: var(--fog);
+  }
+  #word.quiet { color: var(--mist); }
+  #trend { font-size: 1.25rem; margin-top: .5rem; min-height: 1.9rem; }
+  #trend.closer { color: var(--candle); }
+
+  .trace { margin-top: .9rem; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+  canvas { display: block; width: 100%; height: 9.5rem; }
+  .facts { display: flex; justify-content: space-between; gap: 1rem; margin-top: .6rem;
+           font-size: .95rem; color: var(--mist); font-variant-numeric: tabular-nums; }
+  #peak { margin-top: .25rem; font-size: .95rem; color: var(--mist); font-variant-numeric: tabular-nums; }
+  #peak a { color: var(--fog); }
+
+  .actions { margin-top: 1.4rem; display: grid; gap: .6rem; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
+  button {
+    min-height: 3rem; padding: .6rem 1rem; border-radius: 6px;
+    border: 1px solid var(--rule); background: transparent; cursor: pointer;
+  }
+  button.primary { background: var(--candle); border-color: var(--candle); color: var(--stone); font-weight: 600; font-size: 1.1rem; min-height: 3.5rem; }
+  button.on { border-color: var(--candle); color: var(--candle); }
+  button.small { min-height: 2.5rem; padding: .35rem .8rem; font-size: .9rem; }
+
+  #message { margin-top: 1rem; padding: .8rem .9rem; background: var(--slate); border-left: 3px solid var(--candle); font-size: .95rem; }
+  #message.problem { border-left-color: var(--rust); }
+  #message[hidden] { display: none; }
+
+  section { margin-top: 1.8rem; padding-top: 1.1rem; border-top: 1px solid var(--rule); }
+  h2 { font: 600 1.05rem/1.3 var(--body); }
+  .hint { color: var(--mist); font-size: .9rem; margin-top: .25rem; }
+  .noteRow { display: grid; grid-template-columns: 1fr auto; gap: .6rem; margin-top: .7rem; }
+  input[type=text] { min-height: 3rem; padding: .5rem .8rem; border-radius: 6px; border: 1px solid var(--rule); background: var(--slate); min-width: 0; }
+  input::placeholder { color: var(--mist); }
+
+  ul { list-style: none; margin: .7rem 0 0; padding: 0; }
+  li { display: grid; grid-template-columns: 1fr auto; gap: .2rem .8rem; align-items: center; padding: .65rem 0; border-top: 1px solid var(--rule); }
+  li:first-child { border-top: 0; }
+  .devName { font-variant-numeric: tabular-nums; }
+  .devMeta { color: var(--mist); font-size: .875rem; grid-column: 1; }
+  .meter { height: 4px; background: var(--slate); grid-column: 1 / -1; }
+  .meter i { display: block; height: 100%; background: var(--candle); }
+  li.lost .meter i { background: var(--mist); }
+
+  .rules { margin: .7rem 0 0; padding-left: 1.2rem; list-style: disc; }
+  .rules li { display: list-item; border: 0; padding: .15rem 0; }
+  .warn { color: var(--rust); font-weight: 600; }
+  details { margin-top: 1.8rem; border-top: 1px solid var(--rule); padding-top: 1rem; color: var(--mist); font-size: .875rem; }
+  summary { cursor: pointer; color: var(--fog); font-size: 1rem; }
+  pre { white-space: pre-wrap; word-break: break-word; font: inherit; margin: .6rem 0 0; }
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <h1>Signal finder</h1>
+    <p id="status">Not listening</p>
+  </div>
+
+  <div class="reading">
+    <p id="word" class="quiet">Ready</p>
+    <p id="trend" aria-live="polite">Tap Start listening when you are in the search area.</p>
+  </div>
+
+  <div class="trace">
+    <canvas id="chart" role="img" aria-label="Signal strength over the last 90 seconds"></canvas>
+  </div>
+  <div class="facts"><span id="dbm">&nbsp;</span><span id="heard">&nbsp;</span></div>
+  <p id="peak">&nbsp;</p>
+
+  <div class="actions">
+    <button id="start" class="primary">Start listening</button>
+    <div class="pair">
+      <button id="sound" aria-pressed="false">Beeps off</button>
+      <button id="gps" aria-pressed="false">Location tags off</button>
+    </div>
+  </div>
+
+  <p id="message" hidden></p>
+
+  <section>
+    <h2>Where are you right now?</h2>
+    <p class="hint">Saved with the time and the signal strength. Leave it empty to drop a numbered marker.</p>
+    <div class="noteRow">
+      <input id="note" type="text" placeholder="Oak St and 5th Ave" autocomplete="off" enterkeyhint="done">
+      <button id="saveNote">Save note</button>
+    </div>
+    <p id="noteDone" class="hint" aria-live="polite"></p>
+  </section>
+
+  <section>
+    <h2 id="listTitle">Tiles heard</h2>
+    <p id="listHint" class="hint">None yet.</p>
+    <ul id="list"></ul>
+    <button id="unfollow" class="small" hidden>Follow the strongest instead</button>
+  </section>
+
+  <section>
+    <h2>Log</h2>
+    <p id="logInfo" class="hint">Nothing recorded yet. The log stays on this device.</p>
+    <div class="pair" style="margin-top:.7rem">
+      <button id="copyLog">Copy log</button>
+      <button id="shareLog">Share log</button>
+    </div>
+    <button id="clearLog" class="small" style="margin-top:.6rem">Clear log</button>
+  </section>
+
+  <section>
+    <h2>When the signal gets strong</h2>
+    <ul class="rules">
+      <li><span class="warn">Do not ring the Tile.</span> The sound tells whoever has it that it is tracked.</li>
+      <li>Do not knock on a door or step onto private property.</li>
+      <li>Save a note, walk away, and call the police with your report number.</li>
+      <li>This page hears every Tile nearby. A signal is a lead, not proof it is yours. If the Tile app updates your Tile to "now" at the same spot, it is yours.</li>
+    </ul>
+  </section>
+
+  <details>
+    <summary>Browser check and practice mode</summary>
+    <pre id="diag"></pre>
+    <button id="demo" class="small" style="margin-top:.7rem">Practice with fake signals</button>
+  </details>
+</main>
+
+<script>
+(() => {
+  'use strict';
+
+  // Tile trackers announce themselves with Tile's registered Bluetooth service IDs.
+  const TILE_IDS = { feed: 'Tile', feec: 'Tile (not activated)' };
+  const BASE_TAIL = '-0000-1000-8000-00805f9b34fb';
+  const SMOOTHING = 0.35;     // weight of each new reading in the running average
+  const LOST_AFTER = 10;      // seconds of silence before a signal counts as lost
+  const TREND_WINDOW = 6;     // seconds compared to decide closer / farther
+  const TREND_STEP = 3;       // dB of change that counts as a real move
+  const LOG_EVERY = 2;        // at most one log row per Tile per this many seconds
+  const CHART_SECONDS = 90;
+  const FLOOR = -100, CEILING = -40;
+  const STORE = 'signal-finder-log-v1';
+  const MAX_ROWS = 20000;
+
+  const $ = (id) => document.getElementById(id);
+  const nowS = () => Date.now() / 1000;
+
+  const state = {
+    mode: 'idle',            // idle | scan | watch-all | pick | pick-presence | demo
+    devices: new Map(),
+    others: new Set(),
+    locked: null,
+    adverts: 0,
+    startedAt: 0,
+    errors: [],
+    skip: new Set(),
+    scan: null, abort: null, demoTimer: null,
+    sound: false, audio: null,
+    gps: false, gpsWatch: null, fix: null,
+    wake: null,
+    log: [], markers: 0, notes: 0, dirty: false,
+    clearArmed: 0,
+  };
+
+  // ---------------- pure helpers ----------------
+
+  function shortUuid(value) {
+    if (typeof value === 'number') return value >= 0 && value <= 0xffff ? value.toString(16).padStart(4, '0') : null;
+    let text = String(value == null ? '' : value).trim().toLowerCase();
+    if (text.startsWith('0x')) text = text.slice(2);
+    if (text.length === 4) return text;
+    if (text.length === 8 && text.startsWith('0000')) return text.slice(4);
+    if (text.length === 36 && text.startsWith('0000') && text.endsWith(BASE_TAIL)) return text.slice(4, 8);
+    return null;
+  }
+
+  function classify(name, ids) {
+    for (const id of ids || []) {
+      const label = TILE_IDS[shortUuid(id) || ''];
+      if (label) return label;
+    }
+    if (String(name || '').trim().toLowerCase() === 'tile') return 'Tile (by name)';
+    return null;
+  }
+
+  function zoneWord(rssi) {
+    if (rssi >= -60) return 'Very close';
+    if (rssi >= -72) return 'Close';
+    if (rssi >= -85) return 'In range';
+    return 'Faint';
+  }
+
+  function fraction(rssi) {
+    return (Math.min(Math.max(rssi, FLOOR), CEILING) - FLOOR) / (CEILING - FLOOR);
+  }
+
+  function clock(t) {
+    return new Date(t * 1000).toLocaleTimeString([], { hour12: false });
+  }
+
+  function ago(seconds) {
+    if (seconds < 1.5) return 'heard just now';
+    if (seconds < 90) return 'heard ' + Math.floor(seconds) + ' s ago';
+    return 'heard ' + Math.floor(seconds / 60) + ' min ago';
+  }
+
+  function hex(view) {
+    try {
+      const bytes = view instanceof DataView ? new Uint8Array(view.buffer, view.byteOffset, view.byteLength) : new Uint8Array(view);
+      return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+    } catch (e) { return ''; }
+  }
+
+  function shortId(id) {
+    const text = String(id);
+    return text.length > 8 ? text.slice(-8) : text;
+  }
+
+  // ---------------- readings ----------------
+
+  function heard(dev, t) { return t - dev.last <= LOST_AFTER; }
+
+  function trend(dev, t) {
+    if (dev.smooth == null || !heard(dev, t)) return '';
+    const older = dev.history.filter((p) => t - p.t >= TREND_WINDOW * 0.6);
+    if (!older.length) return '';
+    const change = dev.smooth - older[older.length - 1].s;
+    if (change >= TREND_STEP) return 'closer';
+    if (change <= -TREND_STEP) return 'farther';
+    return 'steady';
+  }
+
+  function ingest(id, name, rssi, ids, payload, forcedLabel, t) {
+    t = t == null ? nowS() : t;
+    id = String(id);
+    const label = forcedLabel || classify(name, ids);
+    if (!label) { state.others.add(id); return null; }
+    let dev = state.devices.get(id);
+    if (!dev) {
+      dev = { id, label, name: '', first: t, last: 0, count: 0, rssi: null, smooth: null,
+              peak: null, peakTime: 0, peakFix: null, payload: '', lastLogged: 0, history: [], trace: [] };
+      state.devices.set(id, dev);
+    }
+    if (name) dev.name = String(name);
+    if (payload) dev.payload = payload;
+    const gap = t - dev.last;
+    dev.count += 1;
+    dev.last = t;
+    const value = Number(rssi);
+    if (rssi != null && Number.isFinite(value) && value < 0) {
+      dev.rssi = Math.round(value);
+      if (dev.smooth == null || gap > LOST_AFTER) { dev.smooth = value; dev.history = []; }
+      else dev.smooth += SMOOTHING * (value - dev.smooth);
+      if (dev.peak == null || value > dev.peak) { dev.peak = Math.round(value); dev.peakTime = t; dev.peakFix = state.fix; }
+      dev.history.push({ t, s: dev.smooth });
+      while (dev.history.length && t - dev.history[0].t > TREND_WINDOW * 2) dev.history.shift();
+      dev.trace.push({ t, s: dev.smooth });
+      while (dev.trace.length && t - dev.trace[0].t > CHART_SECONDS + 5) dev.trace.shift();
+    }
+    if (t - dev.lastLogged >= LOG_EVERY) { dev.lastLogged = t; addRow('signal', dev, '', t); }
+    return dev;
+  }
+
+  function tiles() { return Array.from(state.devices.values()); }
+
+  function ordered(t) {
+    return tiles().sort((a, b) => {
+      const la = heard(a, t) ? 0 : 1, lb = heard(b, t) ? 0 : 1;
+      if (la !== lb) return la - lb;
+      if (la === 0) return (b.smooth == null ? -200 : b.smooth) - (a.smooth == null ? -200 : a.smooth);
+      return b.last - a.last;
+    });
+  }
+
+  function target(t) {
+    if (state.locked && state.devices.has(state.locked)) return state.devices.get(state.locked);
+    const list = ordered(t);
+    return list.length ? list[0] : null;
+  }
+
+  // ---------------- log ----------------
+
+  function addRow(event, dev, note, t) {
+    const fix = state.fix && (t || nowS()) - state.fix.t < 30 ? state.fix : null;
+    state.log.push({
+      t: Math.round((t || nowS()) * 1000), e: event,
+      id: dev ? dev.id : '', l: dev ? dev.label : '', n: dev ? dev.name : '',
+      r: dev && dev.rssi != null ? dev.rssi : '', s: dev && dev.smooth != null ? Math.round(dev.smooth * 10) / 10 : '',
+      la: fix ? fix.lat : '', lo: fix ? fix.lon : '', ac: fix ? fix.acc : '', p: dev ? dev.payload : '', x: note || '',
+    });
+    if (state.log.length > MAX_ROWS) state.log.splice(0, state.log.length - MAX_ROWS);
+    state.dirty = true;
+  }
+
+  function csv() {
+    const cell = (v) => {
+      const text = String(v == null ? '' : v);
+      return /[",\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+    };
+    const head = ['time', 'event', 'device', 'label', 'name', 'rssi_dbm', 'smoothed_dbm', 'latitude', 'longitude', 'accuracy_m', 'tile_payload_hex', 'note'];
+    const lines = [head.join(',')];
+    for (const r of state.log) {
+      lines.push([new Date(r.t).toISOString(), r.e, r.id, r.l, r.n, r.r, r.s, r.la, r.lo, r.ac, r.p, r.x].map(cell).join(','));
+    }
+    return lines.join('\n');
+  }
+
+  function saveLog() {
+    if (!state.dirty) return;
+    state.dirty = false;
+    try { localStorage.setItem(STORE, JSON.stringify(state.log)); } catch (e) { /* storage can be unavailable */ }
+  }
+
+  function loadLog() {
+    try {
+      const rows = JSON.parse(localStorage.getItem(STORE) || '[]');
+      if (Array.isArray(rows)) state.log = rows.slice(-MAX_ROWS);
+    } catch (e) { state.log = []; }
+    state.notes = state.log.filter((r) => r.e === 'note').length;
+  }
+
+  // ---------------- Bluetooth ----------------
+
+  function onAdvert(event, forcedLabel, forcedId) {
+    state.adverts += 1;
+    try {
+      const dev = event.device || {};
+      const name = event.name || dev.name || '';
+      const id = forcedId || dev.id || event.id || name || 'unknown';
+      const ids = [];
+      let payload = '';
+      if (event.uuids) for (const u of event.uuids) ids.push(u);
+      if (event.serviceData && typeof event.serviceData.forEach === 'function') {
+        event.serviceData.forEach((value, key) => {
+          ids.push(key);
+          if (TILE_IDS[shortUuid(key) || '']) payload = hex(value);
+        });
+      }
+      ingest(id, name, event.rssi, ids, payload, forcedLabel);
+    } catch (e) { noteError('reading', e); }
+  }
+  const onAnyAdvert = (event) => onAdvert(event, null);
+  const onPickedAdvert = (event) => onAdvert(event, 'Tile', state.locked);
+
+  function noteError(where, error) {
+    const text = where + ': ' + (error && error.name ? error.name + ' ' : '') + (error && error.message ? error.message : String(error));
+    if (state.errors[state.errors.length - 1] !== text) state.errors.push(text);
+    if (state.errors.length > 8) state.errors.shift();
+  }
+
+  function declined(error) {
+    return error && (error.name === 'NotAllowedError' || error.name === 'SecurityError');
+  }
+
+  async function pickOne(bt) {
+    const device = await bt.requestDevice({ filters: [{ services: [0xfeed] }, { services: [0xfeec] }, { name: 'Tile' }] });
+    ingest(device.id || device.name || 'picked', device.name || 'Tile', null, [], '', 'Tile');
+    state.locked = String(device.id || device.name || 'picked');
+    if (typeof device.watchAdvertisements !== 'function') return 'pick-presence';
+    device.addEventListener('advertisementreceived', onPickedAdvert);
+    state.abort = typeof AbortController === 'function' ? new AbortController() : null;
+    await device.watchAdvertisements(state.abort ? { signal: state.abort.signal } : undefined);
+    return 'pick';
+  }
+
+  async function startListening() {
+    showMessage('');
+    unlockAudio();
+    const bt = navigator.bluetooth;
+    if (!bt) {
+      showMessage('This browser cannot use Bluetooth. On an iPhone, open this page in the free Bluefy browser. On a PC or Android phone, use Chrome.', true);
+      return;
+    }
+    const routes = [];
+    if (typeof bt.requestLEScan === 'function') routes.push(['scan', async () => {
+      bt.addEventListener('advertisementreceived', onAnyAdvert);
+      state.scan = await bt.requestLEScan({ acceptAllAdvertisements: true, keepRepeatedDevices: true });
+      return 'scan';
+    }]);
+    if (typeof bt.watchAdvertisements === 'function') routes.push(['watch-all', async () => {
+      bt.addEventListener('advertisementreceived', onAnyAdvert);
+      await bt.watchAdvertisements();
+      return 'watch-all';
+    }]);
+    if (typeof bt.requestDevice === 'function') routes.push(['pick', () => pickOne(bt)]);
+
+    const open = routes.filter((r) => !state.skip.has(r[0]));
+    if (!open.length) {
+      state.skip.clear();
+      showMessage(bluefyHelp('No way of listening worked in this browser.'), true);
+      return;
+    }
+    const [name, run] = open[0];
+    $('start').disabled = true;
+    try {
+      const mode = await run();
+      state.mode = mode;
+      state.startedAt = nowS();
+      addRow('start', null, 'listening: ' + mode);
+      requestWake();
+      if (mode === 'pick-presence') {
+        showMessage(bluefyHelp('A Tile is in range, but this browser is not reporting how strong the signal is.'));
+      } else if (mode === 'pick') {
+        showMessage('Following the Tile you picked. Other Tiles are ignored until you stop.');
+      }
+    } catch (error) {
+      try { bt.removeEventListener('advertisementreceived', onAnyAdvert); } catch (e) { /* ignore */ }
+      noteError(name, error);
+      if (name === 'pick' && error && error.name === 'NotFoundError') {
+        showMessage('No Tile was picked. If the list was empty, no Tile is in range of this spot. Move and try again.');
+      } else if (declined(error) && name !== 'pick') {
+        showMessage('Bluetooth permission was not given. Tap Start listening and choose Allow.', true);
+      } else {
+        state.skip.add(name);
+        const more = routes.some((r) => !state.skip.has(r[0]));
+        showMessage(more ? 'That way of listening did not work here. Tap Start listening once more to try the next one.'
+                         : bluefyHelp('Listening could not start in this browser.'), true);
+        if (!more) state.skip.clear();
+      }
+    } finally {
+      $('start').disabled = false;
+      render();
+    }
+  }
+
+  function bluefyHelp(lead) {
+    return lead + ' In Bluefy, open Settings, switch on "Enable BLE Advertisements", then close Bluefy completely and open this page again.';
+  }
+
+  function stopListening() {
+    const bt = navigator.bluetooth;
+    try { if (state.scan && state.scan.stop) state.scan.stop(); } catch (e) { /* ignore */ }
+    try { if (state.abort) state.abort.abort(); } catch (e) { /* ignore */ }
+    try { if (bt) bt.removeEventListener('advertisementreceived', onAnyAdvert); } catch (e) { /* ignore */ }
+    try { if (bt && typeof bt.unwatchAdvertisements === 'function') bt.unwatchAdvertisements(); } catch (e) { /* ignore */ }
+    if (state.demoTimer) { clearInterval(state.demoTimer); state.demoTimer = null; }
+    state.scan = null; state.abort = null;
+    if (state.mode !== 'idle') addRow('stop', null, '');
+    state.mode = 'idle';
+    releaseWake();
+    saveLog();
+    render();
+  }
+
+  function startDemo() {
+    stopListening();
+    state.devices.clear(); state.others.clear(); state.locked = null;
+    state.mode = 'demo'; state.startedAt = nowS();
+    const started = nowS();
+    const tileId = '0000feed' + BASE_TAIL;
+    state.demoTimer = setInterval(() => {
+      const t = nowS() - started;
+      const level = -96 + 42 * Math.pow(Math.sin(Math.PI * (t % 40) / 40), 2);
+      if (level > -94) ingest('demo-tile-1', 'Tile', Math.round(level + (Math.random() - 0.5) * 5), [tileId], '');
+      if (Math.random() < 0.5) ingest('demo-tile-2', 'Tile', Math.round(-90 + (Math.random() - 0.5) * 4), [tileId], '');
+      ingest('demo-other-' + Math.floor(Math.random() * 12), '', -80, [], '');
+    }, 400);
+    showMessage('Practice mode. These signals are fake.');
+    render();
+  }
+
+  // ---------------- sound, location, screen ----------------
+
+  function unlockAudio() {
+    if (!state.sound) return;
+    try {
+      const Ctor = window.AudioContext || window.webkitAudioContext;
+      if (!state.audio && Ctor) state.audio = new Ctor();
+      if (state.audio && state.audio.state === 'suspended') state.audio.resume();
+    } catch (e) { noteError('sound', e); }
+  }
+
+  function beep(strength) {
+    const ctx = state.audio;
+    if (!ctx) return;
+    const osc = ctx.createOscillator(), gain = ctx.createGain();
+    osc.frequency.value = 500 + 1300 * strength;
+    gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.25, ctx.currentTime + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.09);
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.start(); osc.stop(ctx.currentTime + 0.1);
+  }
+
+  function beepLoop() {
+    let wait = 0.4;
+    try {
+      const t = nowS(), dev = state.mode === 'idle' ? null : target(t);
+      if (state.sound && dev && heard(dev, t) && dev.smooth != null) {
+        const strength = (Math.min(Math.max(dev.smooth, -95), -50) + 95) / 45;
+        beep(strength);
+        wait = 1.6 - 1.45 * strength;
+      }
+    } catch (e) { noteError('sound', e); }
+    setTimeout(beepLoop, wait * 1000);
+  }
+
+  function toggleSound() {
+    state.sound = !state.sound;
+    unlockAudio();
+    $('sound').textContent = state.sound ? 'Beeps on' : 'Beeps off';
+    $('sound').classList.toggle('on', state.sound);
+    $('sound').setAttribute('aria-pressed', String(state.sound));
+  }
+
+  function toggleGps() {
+    if (state.gps) {
+      state.gps = false;
+      try { navigator.geolocation.clearWatch(state.gpsWatch); } catch (e) { /* ignore */ }
+      state.fix = null;
+    } else if (!navigator.geolocation) {
+      showMessage('This browser cannot read your location. Type where you are in the note box instead.', true);
+    } else {
+      state.gps = true;
+      state.gpsWatch = navigator.geolocation.watchPosition(
+        (pos) => { state.fix = { lat: +pos.coords.latitude.toFixed(6), lon: +pos.coords.longitude.toFixed(6), acc: Math.round(pos.coords.accuracy), t: nowS() }; },
+        (error) => { noteError('location', error); state.gps = false; state.fix = null; showMessage('Location is not available. Type where you are in the note box instead.', true); paintGps(); },
+        { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
+    }
+    paintGps();
+  }
+
+  function paintGps() {
+    $('gps').textContent = state.gps ? 'Location tags on' : 'Location tags off';
+    $('gps').classList.toggle('on', state.gps);
+    $('gps').setAttribute('aria-pressed', String(state.gps));
+  }
+
+  async function requestWake() {
+    try { if (navigator.wakeLock && !state.wake) state.wake = await navigator.wakeLock.request('screen'); } catch (e) { /* not supported */ }
+  }
+  function releaseWake() {
+    try { if (state.wake) state.wake.release(); } catch (e) { /* ignore */ }
+    state.wake = null;
+  }
+
+  // ---------------- screen ----------------
+
+  function showMessage(text, problem) {
+    const box = $('message');
+    box.hidden = !text;
+    box.textContent = text || '';
+    box.classList.toggle('problem', !!problem);
+  }
+
+  function mapLink(fix) {
+    return 'https://maps.apple.com/?q=' + fix.lat + ',' + fix.lon;
+  }
+
+  const MODE_TEXT = { idle: 'Not listening', scan: 'Listening', 'watch-all': 'Listening', pick: 'Following one Tile', 'pick-presence': 'Tile in range', demo: 'Practice mode' };
+
+  function render() {
+    const t = nowS();
+    const listening = state.mode !== 'idle';
+    $('start').textContent = listening ? 'Stop listening' : 'Start listening';
+    $('status').textContent = MODE_TEXT[state.mode] + (listening && state.mode !== 'pick' ? ', ' + state.others.size + ' others heard' : '');
+    $('status').classList.toggle('live', listening);
+
+    const dev = target(t);
+    const word = $('word'), trendBox = $('trend');
+    let quiet = true, trendClass = '';
+    if (!dev) {
+      word.textContent = listening ? 'Listening' : 'Ready';
+      trendBox.textContent = !listening ? 'Tap Start listening when you are in the search area.'
+        : state.others.size ? 'No Tile in range yet. Keep moving slowly.'
+        : 'Nothing heard yet. Check that Bluetooth is on.';
+      $('dbm').innerHTML = '&nbsp;'; $('heard').innerHTML = '&nbsp;'; $('peak').innerHTML = '&nbsp;';
+    } else {
+      const live = heard(dev, t);
+      if (live && dev.smooth != null) {
+        quiet = false;
+        word.textContent = zoneWord(dev.smooth);
+        const move = trend(dev, t);
+        trendBox.textContent = move === 'closer' ? 'Getting closer' : move === 'farther' ? 'Getting farther away' : move === 'steady' ? 'Holding steady' : 'Just picked up';
+        trendClass = move === 'closer' ? 'closer' : '';
+        $('dbm').textContent = Math.round(dev.smooth) + ' dBm';
+      } else if (live) {
+        word.textContent = 'In range';
+        trendBox.textContent = 'Heard, but no signal strength reported.';
+        $('dbm').innerHTML = '&nbsp;';
+      } else {
+        word.textContent = 'Lost';
+        trendBox.textContent = listening ? 'Go back toward where it was strongest.' : 'Not listening.';
+        $('dbm').innerHTML = '&nbsp;';
+      }
+      $('heard').textContent = dev.last ? ago(t - dev.last) : '';
+      if (dev.peak != null) {
+        const peak = $('peak');
+        peak.textContent = 'Strongest ' + dev.peak + ' dBm at ' + clock(dev.peakTime);
+        if (dev.peakFix) {
+          const link = document.createElement('a');
+          link.href = mapLink(dev.peakFix); link.target = '_blank'; link.rel = 'noopener';
+          link.textContent = 'open that spot in Maps';
+          peak.append(', '); peak.append(link);
+        }
+      } else $('peak').innerHTML = '&nbsp;';
+    }
+    word.classList.toggle('quiet', quiet);
+    trendBox.className = trendClass;
+
+    drawChart(dev, t);
+    renderList(t);
+
+    const signals = state.log.filter((r) => r.e === 'signal').length;
+    $('logInfo').textContent = state.log.length
+      ? signals + ' readings and ' + state.notes + ' notes recorded. The log stays on this device.'
+      : 'Nothing recorded yet. The log stays on this device.';
+
+    const bt = navigator.bluetooth;
+    $('diag').textContent = [
+      'Bluetooth in this browser: ' + (bt ? 'yes' : 'no'),
+      'Scan everything (requestLEScan): ' + (bt && typeof bt.requestLEScan === 'function' ? 'yes' : 'no'),
+      'Listen to everything (watchAdvertisements): ' + (bt && typeof bt.watchAdvertisements === 'function' ? 'yes' : 'no'),
+      'Pick one device (requestDevice): ' + (bt && typeof bt.requestDevice === 'function' ? 'yes' : 'no'),
+      'Mode: ' + state.mode + ', signals received: ' + state.adverts,
+      'Location: ' + (state.fix ? state.fix.lat + ', ' + state.fix.lon + ' (within ' + state.fix.acc + ' m)' : state.gps ? 'waiting for a fix' : 'off'),
+      state.errors.length ? 'Problems:\n  ' + state.errors.join('\n  ') : 'Problems: none',
+      navigator.userAgent,
+    ].join('\n');
+  }
+
+  function renderList(t) {
+    const list = ordered(t);
+    $('listTitle').textContent = 'Tiles heard' + (list.length ? ' (' + list.length + ')' : '');
+    $('listHint').textContent = !list.length ? 'None yet.'
+      : state.locked ? 'Following one Tile. The others are still listed.'
+      : 'The reading above follows the strongest. Tap Follow to stay on one.';
+    $('unfollow').hidden = !state.locked || state.mode === 'pick' || state.mode === 'pick-presence';
+    const ul = $('list');
+    ul.textContent = '';
+    for (const dev of list) {
+      const live = heard(dev, t);
+      const li = document.createElement('li');
+      if (!live) li.className = 'lost';
+      const name = document.createElement('span');
+      name.className = 'devName';
+      name.textContent = (dev.id === state.locked ? 'Following: ' : '') + 'Tile ' + shortId(dev.id) + (dev.label === 'Tile' ? '' : ' (' + dev.label.replace(/^Tile \(|\)$/g, '') + ')');
+      const button = document.createElement('button');
+      button.className = 'small';
+      button.textContent = dev.id === state.locked ? 'Following' : 'Follow';
+      button.disabled = dev.id === state.locked;
+      button.addEventListener('click', () => { state.locked = dev.id; render(); });
+      const meta = document.createElement('span');
+      meta.className = 'devMeta';
+      meta.textContent = (live && dev.smooth != null ? zoneWord(dev.smooth) + ', ' + Math.round(dev.smooth) + ' dBm' : live ? 'In range' : 'Lost') +
+        ', ' + ago(t - dev.last) + (dev.peak != null ? ', strongest ' + dev.peak : '');
+      const meter = document.createElement('div');
+      meter.className = 'meter';
+      const fill = document.createElement('i');
+      fill.style.width = (dev.smooth != null ? Math.round(fraction(dev.smooth) * 100) : 0) + '%';
+      meter.append(fill);
+      li.append(name, button, meta, meter);
+      ul.append(li);
+    }
+  }
+
+  function drawChart(dev, t) {
+    const canvas = $('chart');
+    const ratio = window.devicePixelRatio || 1;
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (!w || !h) return;
+    if (canvas.width !== Math.round(w * ratio) || canvas.height !== Math.round(h * ratio)) {
+      canvas.width = Math.round(w * ratio); canvas.height = Math.round(h * ratio);
+    }
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    const y = (rssi) => h - 6 - fraction(rssi) * (h - 12);
+    const css = getComputedStyle(document.documentElement);
+    const rule = css.getPropertyValue('--rule').trim(), mist = css.getPropertyValue('--mist').trim(), candle = css.getPropertyValue('--candle').trim();
+    ctx.font = '11px ' + css.getPropertyValue('--body');
+    ctx.textBaseline = 'bottom';
+    for (const [level, label] of [[-60, 'very close'], [-72, 'close'], [-85, 'in range']]) {
+      ctx.strokeStyle = rule; ctx.lineWidth = 1; ctx.setLineDash([2, 4]);
+      ctx.beginPath(); ctx.moveTo(0, y(level)); ctx.lineTo(w, y(level)); ctx.stroke();
+      ctx.fillStyle = mist; ctx.fillText(label, 2, y(level) - 2);
+    }
+    ctx.setLineDash([]);
+    if (!dev || !dev.trace.length) return;
+    const x = (time) => w - ((t - time) / CHART_SECONDS) * w;
+    ctx.strokeStyle = candle; ctx.lineWidth = 2.5; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    ctx.beginPath();
+    let previous = null;
+    for (const point of dev.trace) {
+      if (t - point.t > CHART_SECONDS) continue;
+      if (previous && point.t - previous.t <= LOST_AFTER) ctx.lineTo(x(point.t), y(point.s));
+      else ctx.moveTo(x(point.t), y(point.s));
+      previous = point;
+    }
+    ctx.stroke();
+    if (previous && heard(dev, t)) {
+      ctx.fillStyle = candle;
+      ctx.beginPath(); ctx.arc(x(previous.t), y(previous.s), 4.5, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  // ---------------- buttons ----------------
+
+  function saveNote() {
+    const input = $('note');
+    let text = input.value.trim();
+    if (!text) { state.markers += 1; text = 'Marker ' + state.markers; }
+    const t = nowS(), dev = target(t);
+    const live = dev && heard(dev, t);
+    addRow('note', live ? dev : null, text, t);
+    state.notes += 1;
+    input.value = '';
+    $('noteDone').textContent = 'Saved "' + text + '" at ' + clock(t) + (live && dev.smooth != null ? ', ' + Math.round(dev.smooth) + ' dBm.' : ', no Tile signal at that moment.');
+    saveLog();
+    render();
+  }
+
+  async function copyLog() {
+    const text = csv();
+    let done = false;
+    try { await navigator.clipboard.writeText(text); done = true; } catch (e) {
+      try {
+        const area = document.createElement('textarea');
+        area.value = text; document.body.append(area); area.select();
+        done = document.execCommand('copy'); area.remove();
+      } catch (e2) { noteError('copy', e2); }
+    }
+    showMessage(done ? 'Log copied. Paste it into Notes or an email.' : 'Copying is blocked in this browser. Use Share log instead.', !done);
+  }
+
+  async function shareLog() {
+    const text = csv();
+    try {
+      const file = typeof File === 'function' ? new File([text], 'signal-log.csv', { type: 'text/csv' }) : null;
+      if (file && navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: 'Signal log' });
+      else if (navigator.share) await navigator.share({ title: 'Signal log', text });
+      else {
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
+        link.download = 'signal-log.csv';
+        document.body.append(link); link.click(); link.remove();
+      }
+    } catch (e) { if (!e || e.name !== 'AbortError') { noteError('share', e); showMessage('Sharing is not available here. Use Copy log instead.', true); } }
+  }
+
+  function clearLog() {
+    const button = $('clearLog');
+    if (Date.now() - state.clearArmed > 4000) {
+      state.clearArmed = Date.now();
+      button.textContent = 'Tap again to erase the log';
+      setTimeout(() => { button.textContent = 'Clear log'; }, 4000);
+      return;
+    }
+    state.clearArmed = 0;
+    state.log = []; state.notes = 0; state.markers = 0; state.dirty = true;
+    saveLog();
+    button.textContent = 'Clear log';
+    render();
+  }
+
+  $('start').addEventListener('click', () => { if (state.mode === 'idle') startListening(); else stopListening(); });
+  $('sound').addEventListener('click', toggleSound);
+  $('gps').addEventListener('click', toggleGps);
+  $('saveNote').addEventListener('click', saveNote);
+  $('note').addEventListener('keydown', (event) => { if (event.key === 'Enter') saveNote(); });
+  $('unfollow').addEventListener('click', () => { state.locked = null; render(); });
+  $('copyLog').addEventListener('click', copyLog);
+  $('shareLog').addEventListener('click', shareLog);
+  $('clearLog').addEventListener('click', clearLog);
+  $('demo').addEventListener('click', startDemo);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && state.mode !== 'idle') requestWake(); if (document.hidden) saveLog(); });
+  window.addEventListener('pagehide', saveLog);
+
+  loadLog();
+  render();
+  setInterval(render, 500);
+  setInterval(saveLog, 5000);
+  beepLoop();
+
+  // Exposed for the checks in test_web.mjs.
+  window.signalFinder = { state, shortUuid, classify, zoneWord, ingest, trend, heard, target, csv, render };
+})();
+</script>
+</body>
+</html>
