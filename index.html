@@ -74,6 +74,8 @@
   .facts { display: flex; justify-content: space-between; gap: 1rem; margin-top: .6rem;
            font-size: .95rem; color: var(--mist); font-variant-numeric: tabular-nums; }
   #peak { margin-top: .25rem; font-size: .95rem; color: var(--mist); font-variant-numeric: tabular-nums; }
+  #rate { margin-top: .25rem; font-size: .95rem; color: var(--mist); font-variant-numeric: tabular-nums; }
+  #rate:empty { display: none; }
 
   .actions { margin-top: 1.1rem; display: grid; gap: .55rem; }
   .pair { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
@@ -183,6 +185,7 @@
       <canvas id="chart" role="img" aria-label="Signal strength over the last 90 seconds"></canvas>
     </div>
     <div class="facts"><span id="dbm">&nbsp;</span><span id="heard">&nbsp;</span></div>
+    <p id="rate" class="rate"></p>
     <p id="peak">&nbsp;</p>
 
     <div class="actions">
@@ -348,7 +351,7 @@
   const TAGS = 'signal-finder-tags-v1';
   const PINS = 'signal-finder-pins-v1';
   const PREFS = 'signal-finder-prefs-v1';
-  const VERSION = '4';
+  const VERSION = '5';
   const RESUME_WITHIN = 15 * 60 * 1000;   // carry on listening after a reload this recent
   const TRACK_STEP = 8;       // metres between points of the searched-ground trail
   const SECTORS = 12;         // the direction finder splits the circle into 30-degree slices
@@ -383,7 +386,7 @@
     log: [], signals: 0, notes: 0, located: 0, markers: 0, dirty: false, realLog: null,
     clearArmed: 0, openArmed: 0,
     mapKey: '', tileImgs: new Map(), layer: 'street', cam: { mode: 'fit', lat: null, lon: null, z: 17 },
-    view: 'Find', rows: new Map(), lastSweep: null, estCache: null, printing: false,
+    view: 'Find', rows: new Map(), lastSweep: null, prevTurn: null, estCache: null, printing: false,
     pins: [], trackLast: null,
     compass: false, heading: null, headingAt: 0, sweep: null, sweepResult: '',
     nightTap: 0,
@@ -491,21 +494,65 @@
     return { lat: +lat.toFixed(6), lon: +lon.toFixed(6) };
   }
 
-  // Which way the signal is strongest, from readings sorted by the direction faced.
+  function angleApart(a, b) { return Math.abs(((a - b + 540) % 360) - 180); }
+
+  // Weighted average of compass directions. parts: [{deg, w}]. r is 1 when they all point one way.
+  function circularMean(parts) {
+    let x = 0, y = 0, total = 0;
+    for (const part of parts) { const a = part.deg * Math.PI / 180; x += part.w * Math.sin(a); y += part.w * Math.cos(a); total += part.w; }
+    if (!(total > 0)) return null;
+    const r = Math.hypot(x, y) / total;
+    return r < 1e-6 ? null : { deg: (Math.atan2(x, y) * 180 / Math.PI + 360) % 360, r };
+  }
+
+  // Which way the Tile is, from readings sorted by the direction faced while turning with the
+  // phone against the chest. Two clues are read separately: the blocked side (the dip, when your
+  // body is between the phone and the Tile, so the Tile is behind you) and the strongest side.
+  // Published work on this technique finds the dip the more dependable of the two, so it leads;
+  // the strongest side confirms it or flags a reflection.
   // sectors: one list of dBm readings per slice of the circle. Returns null if too little was covered.
   function sweepResult(sectors) {
+    const n = sectors.length, step = 360 / n;
     const means = sectors.map((list) => (list.length ? upper(list) : null));
     const covered = means.filter((m) => m != null);
-    if (covered.length < Math.ceil(sectors.length / 2)) return null;
+    if (covered.length < Math.ceil(n / 2)) return null;
     const low = Math.min(...covered), high = Math.max(...covered);
-    let x = 0, y = 0;
-    means.forEach((m, i) => {
-      if (m == null) return;
-      const angle = i * (360 / sectors.length) * Math.PI / 180;
-      x += (m - low) * Math.sin(angle); y += (m - low) * Math.cos(angle);
+    // Smooth round the circle, so one odd slice cannot decide the answer.
+    const smooth = means.map((m, i) => {
+      if (m == null) return null;
+      const before = means[(i + n - 1) % n], after = means[(i + 1) % n];
+      let sum = 2 * m, weight = 2;
+      if (before != null) { sum += before; weight += 1; }
+      if (after != null) { sum += after; weight += 1; }
+      return sum / weight;
     });
-    const bearing = (Math.atan2(x, y) * 180 / Math.PI + 360) % 360;
-    return { bearing: Math.round(bearing), contrast: Math.round(high - low), covered: covered.length, means };
+    const known = smooth.filter((m) => m != null).sort((a, b) => a - b);
+    const middle = known.length % 2 ? known[(known.length - 1) / 2] : (known[known.length / 2 - 1] + known[known.length / 2]) / 2;
+    const up = [], down = [];
+    smooth.forEach((m, i) => {
+      if (m == null) return;
+      if (m > middle) up.push({ deg: i * step, w: (m - middle) ** 2 });
+      if (m < middle) down.push({ deg: i * step, w: (middle - m) ** 2 });
+    });
+    const peakAt = circularMean(up), dipAt = circularMean(down);
+    const height = known[known.length - 1] - middle, depth = middle - known[0];
+    const peak = peakAt && height >= 1.5 ? { deg: Math.round(peakAt.deg) % 360, size: height, score: height * peakAt.r } : null;
+    const dip = dipAt && depth >= 1.5 ? { deg: Math.round(dipAt.deg + 180) % 360, size: depth, score: depth * dipAt.r } : null;
+    const contrast = Math.round(high - low);
+    let bearing = null, apart = null;
+    if (dip && peak) {
+      apart = Math.round(angleApart(dip.deg, peak.deg));
+      if (apart <= 75) bearing = circularMean([{ deg: dip.deg, w: dip.score }, { deg: peak.deg, w: peak.score }]).deg;
+      else bearing = dip.score >= 0.7 * peak.score ? dip.deg : peak.deg;
+    } else if (dip || peak) {
+      bearing = (dip || peak).deg;
+    } else {
+      const all = circularMean(means.map((m, i) => (m == null ? null : { deg: i * step, w: m - low })).filter(Boolean));
+      bearing = all ? all.deg : 0;
+    }
+    const split = dip && peak && apart > 75 && dip.size >= 4 && peak.size >= 4;
+    const grade = contrast < 5 ? 'none' : split ? 'weak' : contrast >= 10 ? 'clear' : 'fair';
+    return { bearing: Math.round(bearing) % 360, contrast, covered: covered.length, means, dip, peak, apart, grade };
   }
 
   // Bluetooth signals fade in and out. The upper part of the recent readings is a
@@ -637,7 +684,9 @@
     dev.count += 1;
     dev.last = t;
     dev.stamps.push(t);
-    while (dev.stamps.length && t - dev.stamps[0] > 10) dev.stamps.shift();
+    while (dev.stamps.length && t - dev.stamps[0] > 20) dev.stamps.shift();
+    const lately = dev.stamps.filter((x) => t - x <= 10).length;
+    if (lately > (dev.bestCount || 0)) dev.bestCount = lately;
     const value = Number(rssi);
     if (rssi != null && Number.isFinite(value) && value < 0) {
       dev.rssi = Math.round(value);
@@ -671,6 +720,21 @@
     const span = Math.max(2, Math.min(10, t - dev.first));
     const rate = dev.stamps.filter((x) => t - x <= 10).length / span;
     return rate >= 0.8 ? 'steady' : rate >= 0.25 ? 'patchy' : 'barely reaching';
+  }
+
+  // How many signals arrived in the last ten seconds, the ten before, and the best ten seconds so far.
+  // At long range the count is a steadier clue to distance than the strength of each signal.
+  function signalCount(dev, t) {
+    let now = 0, before = 0;
+    for (const x of dev.stamps) { const age = t - x; if (age < 0) continue; if (age <= 10) now += 1; else if (age <= 20) before += 1; }
+    return { now, before, best: Math.max(dev.bestCount || 0, now) };
+  }
+  function countTrend(dev, t) {
+    if (t - dev.first < 20) return 'same';
+    const c = signalCount(dev, t);
+    if (c.now >= c.before + 3 && c.now >= 1.5 * c.before) return 'more';
+    if (c.before >= c.now + 3 && c.before >= 1.5 * c.now) return 'fewer';
+    return 'same';
   }
 
   // A running guess at the direction, from whatever turning you happen to do while standing in one area.
@@ -768,8 +832,8 @@
     const out = [];
     for (const r of state.log) {
       if (r.e !== 'bearing' || r.la === '') continue;
-      const m = /bearing (\d+) contrast (\d+)/.exec(r.x);
-      if (m) out.push({ lat: Number(r.la), lon: Number(r.lo), deg: Number(m[1]), contrast: Number(m[2]), t: r.t });
+      const m = /bearing (\d+) contrast (\d+)(?: grade (\w+))?/.exec(r.x);
+      if (m) out.push({ lat: Number(r.la), lon: Number(r.lo), deg: Number(m[1]), contrast: Number(m[2]), grade: m[3] || 'fair', t: r.t });
     }
     return out;
   }
@@ -803,6 +867,7 @@
     count(row, 1);
     if (state.log.length > MAX_ROWS) for (const old of state.log.splice(0, state.log.length - MAX_ROWS)) count(old, -1);
     state.dirty = true;
+    return row;
   }
 
   function recount() {
@@ -880,7 +945,7 @@
     const walked = trackLength(trackPoints());
     if (walked >= 20) lines.push('Ground covered while listening: about ' + distanceText(walked));
     for (const b of bearingRows()) {
-      lines.push('Direction check at ' + stamp(b.t) + ', standing at ' + b.lat + ', ' + b.lon + ': strongest toward ' + compassPoint(b.deg) + ' (' + b.deg + ' degrees), ' + b.contrast + ' dB stronger than the weakest side');
+      lines.push('Direction check at ' + stamp(b.t) + ', standing at ' + b.lat + ', ' + b.lon + ': toward ' + compassPoint(b.deg) + ' (' + b.deg + ' degrees), ' + b.grade + ' result, ' + b.contrast + ' dB between the best and worst side');
     }
     const ids = Array.from(new Set(rows.map((r) => r.p).filter(Boolean)));
     if (ids.length) {
@@ -1254,11 +1319,16 @@
       return;
     }
     if (!(await enableCompass())) { showMessage(NO_COMPASS, true); return; }
-    state.sweep = { id: dev.id, started: nowS(), said: 0, sectors: Array.from({ length: SECTORS }, () => []) };
+    // Slow enough that every slice of the circle hears the Tile about twice.
+    const heardLately = signalCount(dev, t).now / Math.max(2, Math.min(10, t - dev.first));
+    const pace = Math.min(18, Math.max(6, 15 * heardLately));           // degrees a second
+    const seconds = Math.min(60, Math.max(20, Math.round(360 / pace / 5) * 5));
+    state.sweep = { id: dev.id, started: nowS(), said: 0, sectors: Array.from({ length: SECTORS }, () => []),
+                    pace, seconds, turned: 0, lastHeading: null, marks: [], fast: false, warned: 0 };
     state.sweepResult = '';
     $('sweep').hidden = false;
     $('sweepStop').hidden = false;
-    speak('Turn slowly in a full circle');
+    speak('Turn slowly in a full circle. Take about ' + seconds + ' seconds');
     render();
   }
 
@@ -1272,22 +1342,48 @@
   function finishSweep() {
     const sweep = state.sweep;
     if (!sweep) return;
-    const result = sweepResult(sweep.sectors);
-    drawRose(sweep.sectors, result);
+    const t = nowS(), here = freshFix(t);
+    // A second turn from the same spot, a step to the side, is combined with the first.
+    const earlier = state.prevTurn;
+    const combine = !!earlier && earlier.id === sweep.id && t - earlier.t <= 150 &&
+      (!here || !earlier.fix || metersBetween(here, earlier.fix) <= 8);
+    const sectors = combine ? sweep.sectors.map((list, i) => earlier.sectors[i].concat(list)) : sweep.sectors;
+    const result = sweepResult(sectors);
+    drawRose(sectors, result);
     if (!result) { endSweep('Not enough of the circle was covered. Try again and turn all the way round, slowly.'); return; }
-    if (result.contrast < 5) {
-      endSweep('No clear direction from here: every side was about the same strength. Move 30 steps and try again.');
+    let row = null;
+    if (combine && earlier.row) {           // the combined answer replaces the first one
+      const at = state.log.indexOf(earlier.row);
+      if (at >= 0) { state.log.splice(at, 1); count(earlier.row, -1); state.dirty = true; }
+    }
+    const again = combine ? '' : ' For a firmer answer, take one step sideways and turn once more within two minutes: both turns are combined.';
+    const lead = combine ? 'Combined with your earlier turn here. ' : '';
+    if (result.grade === 'none') {
+      state.prevTurn = { id: sweep.id, t, fix: here, sectors, row: null };
+      endSweep(lead + 'No clear direction from here: every side was about the same strength. Move 30 steps and try again.');
       speak('No clear direction');
+      saveLog();
       return;
     }
     const dev = state.devices.get(sweep.id) || null;
-    state.lastSweep = { deg: result.bearing, contrast: result.contrast, t: nowS(), fix: freshFix() };
-    addRow('bearing', dev, 'bearing ' + result.bearing + ' contrast ' + result.contrast);
+    const point = compassPoint(result.bearing);
+    row = addRow('bearing', dev, 'bearing ' + result.bearing + ' contrast ' + result.contrast + ' grade ' + result.grade, t);
+    state.prevTurn = { id: sweep.id, t, fix: here, sectors, row };
     saveLog();
-    endSweep('Strongest toward the ' + compassPoint(result.bearing) + ' (' + result.bearing + ' degrees). ' +
-      (result.contrast >= 10 ? 'A clear result: ' : 'A fair result: ') + result.contrast +
-      ' dB stronger than the weakest side. The arrow at the top now points that way. Repeat from two or three spots: the lines on the map cross near the Tile.');
-    speak('Strongest toward the ' + compassPoint(result.bearing));
+    if (result.grade === 'weak') {
+      endSweep(lead + 'Possibly toward the ' + point + ' (' + result.bearing + ' degrees), but a weak result: the side your body blocked says ' +
+        compassPoint(result.dip.deg) + ' and the strongest side says ' + compassPoint(result.peak.deg) +
+        '. That usually means a reflection off a wall or a car. Move a few steps and turn again.');
+      speak('Weak result. Possibly toward the ' + point);
+      renderMap(true);
+      return;
+    }
+    state.lastSweep = { deg: result.bearing, contrast: result.contrast, t, fix: here };
+    endSweep(lead + 'Most likely toward the ' + point + ' (' + result.bearing + ' degrees). ' +
+      (result.grade === 'clear' ? 'A clear result: ' : 'A fair result: ') + result.contrast +
+      ' dB between the best side and the side your body blocked. The arrow at the top now points that way. ' +
+      'Repeat from two or three spots: the lines on the map cross near the Tile.' + (result.grade === 'clear' ? '' : again));
+    speak('Most likely toward the ' + point);
     renderMap(true);
   }
 
@@ -1297,14 +1393,25 @@
     const elapsed = t - sweep.started;
     const covered = sweep.sectors.filter((list) => list.length).length;
     if (state.heading == null && elapsed > 6) { endSweep(NO_COMPASS); $('sweepText').textContent = NO_COMPASS; return; }
-    if ((covered >= SECTORS - 1 && elapsed > 8) || elapsed > 45) { finishSweep(); $('sweepText').textContent = state.sweepResult; return; }
+    if ((covered >= SECTORS - 1 && elapsed > 8) || elapsed > Math.max(45, sweep.seconds * 2)) { finishSweep(); $('sweepText').textContent = state.sweepResult; return; }
+    // The coach: how fast you are turning, against the pace this Tile's signal allows.
+    if (state.heading != null) {
+      if (sweep.lastHeading != null) sweep.turned += angleApart(state.heading, sweep.lastHeading);
+      sweep.lastHeading = state.heading;
+      sweep.marks.push({ t, turned: sweep.turned });
+      while (sweep.marks.length > 2 && t - sweep.marks[1].t >= 2) sweep.marks.shift();
+      const first = sweep.marks[0];
+      const speed = t - first.t >= 1 ? (sweep.turned - first.turned) / (t - first.t) : 0;
+      sweep.fast = speed > sweep.pace * 1.4;
+      if (sweep.fast && t - sweep.warned >= 4) { sweep.warned = t; speak('Slower'); if (state.sound) beep(0.15, 0); }
+    }
     if (covered > sweep.said) {
       if (state.sound) beep(0.5 + 0.04 * covered, 0);
       if (covered === SECTORS / 2 && sweep.said < SECTORS / 2) speak('Halfway');
       sweep.said = covered;
     }
-    $('sweepText').textContent = 'Hold the phone upright against your chest, screen facing you, and turn slowly in a full circle. ' +
-      covered + ' of ' + SECTORS + ' directions covered.';
+    $('sweepText').textContent = (sweep.fast ? 'Slower. ' : '') + 'Hold the phone upright against your chest, screen facing you, and turn in a full circle. Take about ' +
+      sweep.seconds + ' seconds. ' + covered + ' of ' + SECTORS + ' directions covered.';
     drawRose(sweep.sectors, null);
   }
 
@@ -1342,7 +1449,7 @@
       ctx.strokeStyle = colour; ctx.lineWidth = width;
       ctx.beginPath(); ctx.moveTo(c, c); ctx.lineTo(c + outer * Math.cos(a), c + outer * Math.sin(a)); ctx.stroke();
     };
-    if (result && result.contrast >= 5) pointer(result.bearing, candle, 3);
+    if (result && result.grade !== 'none') pointer(result.bearing, candle, result.grade === 'weak' ? 1.5 : 3);
     else if (state.heading != null) pointer(state.heading, fog, 1.5);
   }
 
@@ -1402,7 +1509,7 @@
 
   // Where two or more direction lines cross: the best single clue to where the Tile is.
   function crossing(bearings) {
-    const recent = bearings.slice(-4);
+    const recent = bearings.filter((b) => b.grade !== 'weak').slice(-4);
     if (recent.length < 2) return null;
     const origin = recent[0], k = 111320 * Math.cos(origin.lat * Math.PI / 180);
     const flat = (q) => ({ x: (q.lon - origin.lon) * k, y: (q.lat - origin.lat) * 111320 });
@@ -1411,6 +1518,7 @@
     for (let i = 0; i < recent.length; i++) {
       for (let j = i + 1; j < recent.length; j++) {
         const p = flat(recent[i]), q = flat(recent[j]), dp = way(recent[i].deg), dq = way(recent[j].deg);
+        if (Math.hypot(q.x - p.x, q.y - p.y) < 15) continue;         // two checks from one spot say nothing about distance
         const det = dp.x * dq.y - dp.y * dq.x;
         if (Math.abs(det) < 0.17) continue;                       // lines under about 10 degrees apart never give a good crossing
         const tp = ((q.x - p.x) * dq.y - (q.y - p.y) * dq.x) / det;
@@ -1502,7 +1610,7 @@
     const dev = target(t);
     announce(dev, t);
     const live = !!dev && heard(dev, t);
-    let word, line, lineClass = '', quiet = true, dbm = '\u00a0', when = '\u00a0';
+    let word, line, lineClass = '', quiet = true, dbm = '\u00a0', when = '\u00a0', rate = '';
     if (!dev) {
       word = listening ? 'Listening' : 'Ready';
       line = !listening ? 'Tap Start listening when you are in the search area.'
@@ -1513,10 +1621,17 @@
       word = dev.zone || zoneWord(dev.smooth);
       const move = trend(dev, t), quality = reception(dev, t);
       const edge = quality === 'barely reaching' && t - dev.first > 6;
-      line = edge ? 'At the edge of range. Stop and turn slowly.'
-        : move === 'closer' ? 'Getting closer' : move === 'farther' ? 'Getting farther away' : move === 'steady' ? 'Holding steady' : 'Just picked up';
-      lineClass = move === 'closer' && !edge ? 'closer' : '';
+      // When the strength alone says nothing, the number of signals getting through still can.
+      const flow = move === 'steady' && dev.smooth <= -78 ? countTrend(dev, t) : 'same';
+      line = edge && flow !== 'more' ? 'At the edge of range. Stop and turn slowly.'
+        : move === 'closer' ? 'Getting closer' : move === 'farther' ? 'Getting farther away'
+        : flow === 'more' ? 'More signals getting through: probably closer'
+        : flow === 'fewer' ? 'Fewer signals getting through: probably farther'
+        : move === 'steady' ? 'Holding steady' : 'Just picked up';
+      lineClass = (move === 'closer' && !edge) || flow === 'more' ? 'closer' : '';
       dbm = Math.round(dev.smooth) + ' dBm, ' + quality;
+      const heardCount = signalCount(dev, t);
+      rate = heardCount.now + (heardCount.now === 1 ? ' signal' : ' signals') + ' in 10 s' + (heardCount.best > heardCount.now ? ' (best ' + heardCount.best + ')' : '');
     } else if (live) {
       word = 'In range';
       line = 'Heard, but no signal strength reported.';
@@ -1531,6 +1646,7 @@
     $('trend').className = lineClass;
     setText('dbm', dbm);
     setText('heard', when);
+    setText('rate', rate);
 
     const mini = live && dev.smooth != null ? word + ', ' + Math.round(dev.smooth) + ' dBm' : live ? 'Tile in range' : '';
     setText('status', state.view !== 'Find' && mini ? mini : MODE_TEXT[state.mode] + (listening && state.mode !== 'pick' ? ', ' + state.others.size + ' others heard' : ''));
@@ -1832,10 +1948,13 @@
       ctx.beginPath(); ctx.moveTo(r.x - 6, r.y); ctx.lineTo(r.x + 6, r.y); ctx.moveTo(r.x, r.y - 6); ctx.lineTo(r.x, r.y + 6); ctx.stroke();
     }
     // Direction checks: a line from where you stood toward the strongest side.
-    ctx.strokeStyle = candle; ctx.lineWidth = 2.5;
+    ctx.strokeStyle = candle;
     for (const b of bearings) {
       const from = px(b), to = px(offset(b, 400, b.deg));
+      const weak = b.grade === 'weak';
+      ctx.lineWidth = weak ? 1.5 : 2.5; ctx.globalAlpha = weak ? 0.55 : 1; ctx.setLineDash(weak ? [6, 6] : []);
       ctx.beginPath(); ctx.moveTo(from.x, from.y); ctx.lineTo(to.x, to.y); ctx.stroke();
+      ctx.setLineDash([]); ctx.globalAlpha = 1;
       ctx.beginPath(); ctx.arc(from.x, from.y, 4, 0, Math.PI * 2); ctx.fillStyle = candle; ctx.fill();
     }
     if (cross) {
@@ -2150,7 +2269,8 @@
   window.signalFinder = { state, shortUuid, classify, zoneWord, steadyZone, ingest, trend, heard, target, csv, parseCsv,
                           estimate, located, project, metersBetween, summaryText, render, renderMap, setTag,
                           parsePlace, sweepResult, bearingBetween, compassPoint, offset, distanceText, trackPoints, trackLength,
-                          upper, reception, autoDirection, watchPeak, crossing, guideTarget, relativeWords, showView, unproject };
+                          upper, reception, autoDirection, watchPeak, crossing, guideTarget, relativeWords, showView, unproject,
+                          signalCount, countTrend, stepSweep, angleApart, bearingRows };
 })();
 </script>
 </body>
